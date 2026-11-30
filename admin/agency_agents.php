@@ -7,6 +7,7 @@
 
 require_once __DIR__ . '/_guard.php';
 require_once __DIR__ . '/../api/cron_auto_reels.php';
+require_once __DIR__ . '/../api/cron_seo_watchdog.php';
 init_reels_queue_table();
 require_admin();
 $pdo = db();
@@ -742,6 +743,13 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && csrf_ok()) {
                 $runNotice = '🎬 Reel Queue mein add ho gayi! Daily Cron isay auto-publish kar dega (ya abhi "Publish Next Reel Now" click karein).';
             }
         }
+    } elseif ($action === 'run_seo_watchdog_now') {
+        $wdRep = run_softnexa_seo_watchdog(false);
+        if (!empty($wdRep['ok'])) {
+            $runNotice = "🛡️ Daily SEO + AEO + GEO Watchdog Audit Passed: {$wdRep['score']}/100 ({$wdRep['passed']}/{$wdRep['total']} checks green — UTF-8, Schema, Meta Pixel, Sitemap, llms.txt & AI Bot all healthy!)";
+        } else {
+            $runError = "🛡️ Watchdog Score {$wdRep['score']}/100 — Issues: " . implode(' | ', $wdRep['issues']);
+        }
     } elseif ($action === 'run_auto_reel_now') {
         $pubRes = publish_next_auto_reel(true);
         if (!empty($pubRes['ok'])) {
@@ -1192,6 +1200,53 @@ $autoReelsOn   = (setting('auto_reels_enabled', '1') === '1');
 $autoReelsLoop = (setting('auto_reels_loop', '1') === '1');
 $lastReelRun   = setting('auto_reels_last_run', 'Not run yet');
 ?>
+
+<?php
+$wdReportJson = setting('seo_watchdog_last_report', '');
+$wdReport = $wdReportJson ? json_decode($wdReportJson, true) : null;
+$wdScore  = (int)setting('seo_watchdog_last_score', '0');
+$wdLast   = setting('seo_watchdog_last_run', 'Not run yet');
+?>
+
+<!-- DAILY SEO + AEO + GEO + SITE HEALTH WATCHDOG AGENT -->
+<div class="card" style="margin-bottom:20px;border:1.5px solid rgba(16,185,129,.35);background:linear-gradient(135deg,rgba(16,185,129,.04) 0%,rgba(2,132,199,.04) 100%)">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px">
+    <div>
+      <h2 style="margin:0;font-size:1.06rem;display:flex;align-items:center;gap:8px">
+        <span>🛡️</span> <span>Daily SEO + AEO + GEO + Pixel Watchdog Agent</span>
+        <?php if ($wdReport): ?>
+          <span style="font-size:.74rem;padding:2px 9px;border-radius:99px;font-weight:700;background:<?= $wdScore >= 95 ? 'rgba(16,185,129,.15);color:#059669' : 'rgba(225,29,72,.15);color:#e11d48' ?>">
+            Score: <?= $wdScore ?>/100
+          </span>
+        <?php endif; ?>
+      </h2>
+      <span style="font-size:.79rem;color:var(--mut)">Har roz khud saare <b>12 URLs (Homepage, Clean Routes, 6 SEO/GEO Pages, Sitemap, Robots, llms.txt)</b>, <b>JSON-LD Schema (AEO)</b>, <b>UTF-8</b>, <b>Meta Pixel</b> aur <b>WhatsApp AI Bot</b> check karta hai — koi masla ho to foran WhatsApp + Email alert bhejta hai! | Last Audit: <b><?= e($wdLast) ?></b></span>
+    </div>
+    <form method="post" style="margin:0">
+      <input type="hidden" name="csrf" value="<?= e(csrf()) ?>">
+      <input type="hidden" name="action" value="run_seo_watchdog_now">
+      <button type="submit" class="btn sm" style="background:linear-gradient(135deg,#059669,#0284c7);color:#fff;border:0;padding:7px 14px;font-weight:700">🔍 Run Full Live SEO/AEO/GEO Audit Now</button>
+    </form>
+  </div>
+  <div style="font-size:.75rem;color:var(--mut);padding:7px 10px;border-radius:8px;background:rgba(15,23,42,.04);margin-bottom:<?= !empty($wdReport['checks']) ? '10px' : '0' ?>">
+    ⏰ <b>Hostinger Daily Watchdog Cron URL:</b> <code style="user-select:all;color:#059669">https://softnexasolution.com/api/cron_seo_watchdog.php?key=softnexa_seo_2026</code>
+  </div>
+  <?php if (!empty($wdReport['checks'])): ?>
+  <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px">
+    <?php foreach ($wdReport['checks'] as $ck): ?>
+      <div style="padding:7px 10px;border-radius:8px;border:1px solid <?= !empty($ck['ok']) ? 'rgba(16,185,129,.3)' : 'rgba(225,29,72,.4)' ?>;background:rgba(255,255,255,.7);font-size:.76rem">
+        <div style="font-weight:700;display:flex;justify-content:space-between;gap:6px">
+          <span><?= !empty($ck['ok']) ? '✅' : '⚠️' ?> <?= e($ck['label']) ?></span>
+          <span style="color:var(--mut);font-weight:500"><?= (int)$ck['http'] ?> · <?= (int)$ck['ms'] ?>ms</span>
+        </div>
+        <?php if (!empty($ck['issues'])): ?>
+          <div style="color:#e11d48;margin-top:3px"><?= e(implode(', ', $ck['issues'])) ?></div>
+        <?php endif; ?>
+      </div>
+    <?php endforeach; ?>
+  </div>
+  <?php endif; ?>
+</div>
 
 <!-- DAILY AUTO-REELS ENGINE (FACEBOOK REELS + INSTAGRAM REELS) -->
 <div class="card" style="margin-bottom:20px;border:1.5px solid rgba(225,48,108,.35);background:linear-gradient(135deg,rgba(24,119,242,.04) 0%,rgba(225,48,108,.05) 100%)">
