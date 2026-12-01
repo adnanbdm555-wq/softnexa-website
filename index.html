@@ -619,14 +619,40 @@ header.stuck{background:color-mix(in srgb,var(--void) 72%,transparent);backdrop-
 .iconbtn:hover{border-color:var(--iris)}
 .menu-btn{display:none}
 
-/* mobile sheet */
-#sheet{position:fixed;inset:0;z-index:110;background:var(--void);padding:96px 28px 40px;
-  transform:translateY(-100%);transition:transform .5s var(--ease);overflow-y:auto}
-#sheet.open{transform:none}
-#sheet a{display:block;text-decoration:none;font-family:var(--font-display);font-size:1.9rem;
-  font-weight:600;letter-spacing:-.04em;padding:13px 0;border-bottom:1px solid var(--line);color:var(--ink)}
-#sheet .sub{font-size:1.02rem;font-family:var(--font-body);font-weight:500;color:var(--muted);padding:10px 0}
-#sheet .close{position:absolute;top:22px;right:28px}
+/* mobile 3D side drawer */
+#sheet-bg{position:fixed;inset:0;z-index:100000;background:rgba(15,23,42,.42);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+  opacity:0;pointer-events:none;transition:opacity .35s var(--ease)}
+#sheet-bg.open{opacity:1;pointer-events:auto}
+#sheet{position:fixed;top:0;right:0;bottom:0;width:min(82vw,320px);z-index:100001;
+  background:linear-gradient(165deg,rgba(255,255,255,.97),rgba(248,250,252,.98));
+  border-left:1px solid rgba(110,75,255,.16);border-radius:22px 0 0 22px;
+  box-shadow:-24px 0 60px rgba(15,23,42,.22),inset 1px 0 0 rgba(255,255,255,.9);
+  padding:20px 18px 28px;overflow-y:auto;transform-origin:right center;
+  transform:perspective(1100px) translateX(108%) rotateY(-14deg);opacity:0;
+  transition:transform .42s cubic-bezier(.22,1,.36,1),opacity .32s ease}
+#sheet.open{transform:perspective(1100px) translateX(0) rotateY(0deg);opacity:1}
+#sheet .sh-top{display:flex;align-items:center;justify-content:space-between;padding-bottom:14px;margin-bottom:10px;border-bottom:1px solid var(--line)}
+#sheet .sh-nav a{display:flex;align-items:center;justify-content:space-between;text-decoration:none;
+  font-family:var(--font-display);font-size:1.02rem;font-weight:600;letter-spacing:-.02em;
+  padding:10px 13px;margin:3px 0;border-radius:12px;color:var(--ink);border:1px solid transparent;
+  transition:transform .24s cubic-bezier(.22,1,.36,1),background .24s,box-shadow .24s,color .24s,border-color .24s}
+#sheet .sh-nav a:hover,#sheet .sh-nav a:active{
+  transform:translateX(6px) scale(1.02);color:var(--iris);
+  background:linear-gradient(120deg,rgba(110,75,255,.10),rgba(2,132,199,.07));
+  border-color:rgba(110,75,255,.22);box-shadow:0 8px 18px -6px rgba(110,75,255,.25)}
+#sheet .sh-acc-btn{width:100%;display:flex;align-items:center;justify-content:space-between;background:none;border:1px solid transparent;
+  font-family:var(--font-display);font-size:1.02rem;font-weight:600;color:var(--ink);padding:10px 13px;margin:3px 0;
+  border-radius:12px;cursor:pointer;text-align:left;transition:all .24s cubic-bezier(.22,1,.36,1)}
+#sheet .sh-acc-btn:hover{transform:translateX(6px);color:var(--iris);background:rgba(110,75,255,.08);border-color:rgba(110,75,255,.2)}
+#sheet .sh-acc-btn i{transition:transform .28s ease;font-style:normal;font-size:.82rem;opacity:.7}
+#sheet .sh-acc-btn.open i{transform:rotate(180deg)}
+#sheet #ssvc{display:none;padding:4px 0 6px 10px;border-left:2px solid rgba(110,75,255,.22);margin:2px 0 6px 12px}
+#sheet #ssvc.open{display:block}
+#sheet #ssvc a{font-family:var(--font-body);font-size:.88rem;font-weight:500;padding:7px 11px;color:var(--muted)}
+#sheet .sh-social{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+#sheet .sh-social a{display:inline-flex;align-items:center;gap:6px;padding:7px 11px;border-radius:10px;font-size:.8rem;font-weight:600;text-decoration:none;transition:transform .22s,box-shadow .22s}
+#sheet .sh-social a:hover{transform:translateY(-2px) scale(1.04);box-shadow:0 6px 14px rgba(15,23,42,.12)}
+#sheet .close{position:static;width:36px;height:36px;border-radius:10px}
 
 /* ============================================================
    BACKDROP: grid + aurora
@@ -2817,11 +2843,15 @@ table.sdt .mu{color:var(--muted)}
   </div>
 </header>
 
+<div id="sheet-bg" aria-hidden="true"></div>
 <div id="sheet" aria-hidden="true">
-  <button class="iconbtn close" id="sclose" aria-label="Close menu">✕</button>
-  <div class="wrap" style="padding:0">
+  <div class="sh-top">
+    <a class="brand" href="/" data-nav style="font-size:1.15rem;gap:8px"><span class="mark" style="height:28px"></span><span>Soft<span class="nx">Nexa</span></span></a>
+    <button class="iconbtn close" id="sclose" aria-label="Close menu">✕</button>
+  </div>
+  <div class="sh-nav">
     <a href="/" data-nav>Home</a>
-    <div class="sub">Services</div>
+    <button type="button" class="sh-acc-btn" id="sh-svc-toggle" aria-expanded="false"><span>Services (9)</span><i>▾</i></button>
     <div id="ssvc"></div>
     <a href="/industries" data-nav>Industries</a>
     <a href="/demos" data-nav>Live demos</a>
@@ -2830,22 +2860,22 @@ table.sdt .mu{color:var(--muted)}
     <a href="/pricing" data-nav>Pricing</a>
     <a href="/about" data-nav>About</a>
     <a href="/brief" data-nav style="color:var(--iris)">Client brief form</a>
-    <a href="/schedule" data-nav style="color:var(--cyan);font-weight:600">📅 Schedule Google Meet</a>
-    <a href="/contact" data-nav style="color:var(--iris);font-weight:600">Contact Us</a>
-    <div style="display:flex;gap:12px;margin-top:16px;padding-top:14px;border-top:1px solid var(--line)">
-      <a href="https://www.facebook.com/profile.php?id=61595711110632" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:10px;background:rgba(24,119,242,.12);color:#1877F2;font-weight:600;font-size:.9rem;border:1px solid rgba(24,119,242,.3)">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M22 12c0-5.52-4.48-10-10-10S2 6.48 2 12c0 4.99 3.66 9.13 8.44 9.88v-6.99H7.9v-2.89h2.54V9.8c0-2.51 1.49-3.89 3.78-3.89 1.09 0 2.24.2 2.24.2v2.46h-1.26c-1.24 0-1.63.77-1.63 1.56v1.88h2.78l-.44 2.89h-2.34v6.99C18.34 21.13 22 16.99 22 12z"/></svg>
-        Facebook
-      </a>
-      <a href="https://www.instagram.com/adnan_promotion/" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:10px;background:rgba(225,48,108,.12);color:#E1306C;font-weight:600;font-size:.9rem;border:1px solid rgba(225,48,108,.3)">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.16c3.2 0 3.58.01 4.85.07 1.17.05 1.8.25 2.23.41.56.22.96.48 1.38.9.42.42.68.82.9 1.38.16.42.36 1.06.41 2.23.06 1.27.07 1.65.07 4.85s-.01 3.58-.07 4.85c-.05 1.17-.25 1.8-.41 2.23-.22.56-.48.96-.9 1.38-.42.42-.82.68-1.38.9-.42.16-1.06.36-2.23.41-1.27.06-1.65.07-4.85.07s-3.58-.01-4.85-.07c-1.17-.05-1.8-.25-2.23-.41a3.7 3.7 0 0 1-1.38-.9 3.7 3.7 0 0 1-.9-1.38c-.16-.42-.36-1.06-.41-2.23C2.17 15.58 2.16 15.2 2.16 12s.01-3.58.07-4.85c.05-1.17.25-1.8.41-2.23.22-.56.48-.96.9-1.38.42-.42.82-.68 1.38-.9.42-.16 1.06-.36 2.23-.41C8.42 2.17 8.8 2.16 12 2.16M12 0C8.74 0 8.33.01 7.05.07 5.78.13 4.9.33 4.14.63a5.87 5.87 0 0 0-2.13 1.38A5.87 5.87 0 0 0 .63 4.14C.33 4.9.13 5.78.07 7.05.01 8.33 0 8.74 0 12s.01 3.67.07 4.95c.06 1.27.26 2.15.56 2.91.31.79.72 1.46 1.38 2.13a5.87 5.87 0 0 0 2.13 1.38c.76.3 1.64.5 2.91.56C8.33 23.99 8.74 24 12 24s3.67-.01 4.95-.07c1.27-.06 2.15-.26 2.91-.56a5.87 5.87 0 0 0 2.13-1.38 5.87 5.87 0 0 0 1.38-2.13c.3-.76.5-1.64.56-2.91.06-1.28.07-1.69.07-4.95s-.01-3.67-.07-4.95c-.06-1.27-.26-2.15-.56-2.91a5.87 5.87 0 0 0-1.38-2.13A5.87 5.87 0 0 0 19.86.63c-.76-.3-1.64-.5-2.91-.56C15.67.01 15.26 0 12 0zm0 5.84a6.16 6.16 0 1 0 0 12.32 6.16 6.16 0 0 0 0-12.32zm0 10.16a4 4 0 1 1 0-8 4 4 0 0 1 0 8zm6.41-11.85a1.44 1.44 0 1 0 0 2.88 1.44 1.44 0 0 0 0-2.88z"/></svg>
-        Instagram
-      </a>
-      <a href="https://www.linkedin.com/company/softnexa-solutions/" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:10px;background:rgba(10,102,194,.12);color:#0A66C2;font-weight:600;font-size:.9rem;border:1px solid rgba(10,102,194,.3)">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M19 3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14m-.5 15.5v-5.3a3.26 3.26 0 0 0-3.26-3.26c-.85 0-1.84.52-2.28 1.3v-1.11h-2.79v8.37h2.79v-4.93c0-.77.62-1.4 1.39-1.4a1.4 1.4 0 0 1 1.4 1.4v4.93h2.75M6.88 8.56a1.68 1.68 0 0 0 1.68-1.68c0-.93-.75-1.69-1.68-1.69a1.69 1.69 0 0 0-1.69 1.69c0 .93.76 1.68 1.69 1.68m1.39 9.94v-8.37H5.5v8.37h2.77z"/></svg>
-        LinkedIn
-      </a>
-    </div>
+    <a href="/schedule" data-nav style="color:var(--cyan);font-weight:700">📅 Schedule Google Meet</a>
+    <a href="/contact" data-nav style="background:linear-gradient(120deg,var(--iris),var(--cyan));color:#fff;justify-content:center;margin-top:8px;box-shadow:0 8px 20px -6px rgba(110,75,255,.45)">Contact Us →</a>
+  </div>
+  <div class="sh-social">
+    <a href="https://www.facebook.com/profile.php?id=61595711110632" target="_blank" rel="noopener" style="background:rgba(24,119,242,.12);color:#1877F2;border:1px solid rgba(24,119,242,.3)">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M22 12c0-5.52-4.48-10-10-10S2 6.48 2 12c0 4.99 3.66 9.13 8.44 9.88v-6.99H7.9v-2.89h2.54V9.8c0-2.51 1.49-3.89 3.78-3.89 1.09 0 2.24.2 2.24.2v2.46h-1.26c-1.24 0-1.63.77-1.63 1.56v1.88h2.78l-.44 2.89h-2.34v6.99C18.34 21.13 22 16.99 22 12z"/></svg>
+      FB
+    </a>
+    <a href="https://www.instagram.com/adnan_promotion/" target="_blank" rel="noopener" style="background:rgba(225,48,108,.12);color:#E1306C;border:1px solid rgba(225,48,108,.3)">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.16c3.2 0 3.58.01 4.85.07 1.17.05 1.8.25 2.23.41.56.22.96.48 1.38.9.42.42.68.82.9 1.38.16.42.36 1.06.41 2.23.06 1.27.07 1.65.07 4.85s-.01 3.58-.07 4.85c-.05 1.17-.25 1.8-.41 2.23-.22.56-.48.96-.9 1.38-.42.42-.82.68-1.38.9-.42.16-1.06.36-2.23.41-1.27.06-1.65.07-4.85.07s-3.58-.01-4.85-.07c-1.17-.05-1.8-.25-2.23-.41a3.7 3.7 0 0 1-1.38-.9 3.7 3.7 0 0 1-.9-1.38c-.16-.42-.36-1.06-.41-2.23C2.17 15.58 2.16 15.2 2.16 12s.01-3.58.07-4.85c.05-1.17.25-1.8.41-2.23.22-.56.48-.96.9-1.38.42-.42.82-.68 1.38-.9.42-.16 1.06-.36 2.23-.41C8.42 2.17 8.8 2.16 12 2.16M12 0C8.74 0 8.33.01 7.05.07 5.78.13 4.9.33 4.14.63a5.87 5.87 0 0 0-2.13 1.38A5.87 5.87 0 0 0 .63 4.14C.33 4.9.13 5.78.07 7.05.01 8.33 0 8.74 0 12s.01 3.67.07 4.95c.06 1.27.26 2.15.56 2.91.31.79.72 1.46 1.38 2.13a5.87 5.87 0 0 0 2.13 1.38c.76.3 1.64.5 2.91.56C8.33 23.99 8.74 24 12 24s3.67-.01 4.95-.07c1.27-.06 2.15-.26 2.91-.56a5.87 5.87 0 0 0 2.13-1.38 5.87 5.87 0 0 0 1.38-2.13c.3-.76.5-1.64.56-2.91.06-1.28.07-1.69.07-4.95s-.01-3.67-.07-4.95c-.06-1.27-.26-2.15-.56-2.91a5.87 5.87 0 0 0-1.38-2.13A5.87 5.87 0 0 0 19.86.63c-.76-.3-1.64-.5-2.91-.56C15.67.01 15.26 0 12 0zm0 5.84a6.16 6.16 0 1 0 0 12.32 6.16 6.16 0 0 0 0-12.32zm0 10.16a4 4 0 1 1 0-8 4 4 0 0 1 0 8zm6.41-11.85a1.44 1.44 0 1 0 0 2.88 1.44 1.44 0 0 0 0-2.88z"/></svg>
+      IG
+    </a>
+    <a href="https://www.linkedin.com/company/softnexa-solutions/" target="_blank" rel="noopener" style="background:rgba(10,102,194,.12);color:#0A66C2;border:1px solid rgba(10,102,194,.3)">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M19 3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14m-.5 15.5v-5.3a3.26 3.26 0 0 0-3.26-3.26c-.85 0-1.84.52-2.28 1.3v-1.11h-2.79v8.37h2.79v-4.93c0-.77.62-1.4 1.39-1.4a1.4 1.4 0 0 1 1.4 1.4v4.93h2.75M6.88 8.56a1.68 1.68 0 0 0 1.68-1.68c0-.93-.75-1.69-1.68-1.69a1.69 1.69 0 0 0-1.69 1.69c0 .93.76 1.68 1.69 1.68m1.39 9.94v-8.37H5.5v8.37h2.77z"/></svg>
+      LinkedIn
+    </a>
   </div>
 </div>
 
@@ -8769,11 +8799,20 @@ drop.querySelector('button').addEventListener('click',function(){
 document.addEventListener('click',function(e){ if(!drop.contains(e.target)) drop.classList.remove('open') });
 addEventListener('keydown',function(e){ if(e.key==='Escape'){drop.classList.remove('open');closeSheet()} });
 
-/* mobile sheet */
-var sheet=$('#sheet');
-function closeSheet(){ sheet.classList.remove('open'); document.body.classList.remove('locked'); sheet.setAttribute('aria-hidden','true') }
-$('#menu').addEventListener('click',function(){ sheet.classList.add('open'); document.body.classList.add('locked'); sheet.setAttribute('aria-hidden','false') });
+/* mobile 3D side drawer */
+var sheet=$('#sheet'), sheetBg=$('#sheet-bg');
+function closeSheet(){ sheet.classList.remove('open'); if(sheetBg) sheetBg.classList.remove('open'); document.body.classList.remove('locked'); sheet.setAttribute('aria-hidden','true') }
+$('#menu').addEventListener('click',function(){ sheet.classList.add('open'); if(sheetBg) sheetBg.classList.add('open'); document.body.classList.add('locked'); sheet.setAttribute('aria-hidden','false') });
 $('#sclose').addEventListener('click',closeSheet);
+if(sheetBg) sheetBg.addEventListener('click',closeSheet);
+var shSvcBtn=$('#sh-svc-toggle'), shSvcBox=$('#ssvc');
+if(shSvcBtn && shSvcBox){
+  shSvcBtn.addEventListener('click',function(){
+    var open=shSvcBox.classList.toggle('open');
+    shSvcBtn.classList.toggle('open',open);
+    shSvcBtn.setAttribute('aria-expanded',open?'true':'false');
+  });
+}
 sheet.addEventListener('click',function(e){ if(e.target.closest('[data-nav]')) closeSheet() });
 document.addEventListener('click',function(e){ if(e.target.closest('[data-nav]')) drop.classList.remove('open') });
 
