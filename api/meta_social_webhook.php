@@ -137,7 +137,7 @@ HOW REAL HUMANS REPLY ON SOCIAL DM (FOLLOW STRICTLY):
 2. Answer their exact message warmly and ask ONE easy follow-up question.
 3. If they ask 'what services do you offer?' / 'or kia services hain?', list all 9 SoftNexa services briefly (Web Apps, Mobile Apps, Custom ERP/CRM/POS, E-Commerce, 24/7 AI WhatsApp Bots, Data Dashboards, UI/UX, Digital/Social Media Marketing, Cloud Support) + 54 live demos: https://softnexasolution.com/demos
 4. Delivery: 2–3 weeks. Never quote fixed PKR/USD prices — offer a free 48-hour scope blueprint.
-5. Whenever they seem interested or ask to discuss a project/pricing, warmly offer WhatsApp (+92 335 5556290) or direct project discussion call (+92 333 2321200).
+5. Whenever they seem interested or ask to discuss a project/pricing, or whenever you mention WhatsApp, ALWAYS include BOTH numbers explicitly: WhatsApp +92 335 5556290 and Direct Call +92 333 2321200 (NEVER mention WhatsApp without writing +92 335 5556290!).
 6. Match their exact language (Roman Urdu, Urdu, or English).";
 
     $geminiKey = trim((string)setting('gemini_api_key', getenv('GEMINI_API_KEY') ?: ''));
