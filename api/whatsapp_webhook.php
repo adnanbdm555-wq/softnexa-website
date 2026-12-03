@@ -110,13 +110,112 @@ if ($isGateway) {
     $senderName  = (string)($contact['profile']['name'] ?? 'WhatsApp Client');
     $msgType     = (string)($message['type'] ?? 'text');
 
-    // Extract message body based on type
+    // Extract message body based on type (including Voice Notes / Audio!)
+    $isVoiceNote = false;
     if ($msgType === 'text') {
         $msgText = trim((string)($message['text']['body'] ?? ''));
     } elseif ($msgType === 'button') {
         $msgText = trim((string)($message['button']['text'] ?? ''));
     } elseif ($msgType === 'interactive') {
         $msgText = trim((string)($message['interactive']['button_reply']['title'] ?? $message['interactive']['list_reply']['title'] ?? ''));
+    } elseif ($msgType === 'audio' && !empty($message['audio']['id'])) {
+        $isVoiceNote = true;
+        $mediaId  = trim((string)$message['audio']['id']);
+        $waTok    = trim((string)setting('wa_token', ''));
+        $gKey     = trim((string)setting('gemini_api_key', getenv('GEMINI_API_KEY') ?: ''));
+        $spoken   = '';
+
+        if ($waTok !== '' && $gKey !== '') {
+            try {
+                // 1. Fetch Meta media download URL
+                $chM = curl_init('https://graph.facebook.com/v21.0/' . urlencode($mediaId));
+                curl_setopt_array($chM, [
+                    CURLOPT_RETURNTRANSFER => true,
+                    CURLOPT_TIMEOUT        => 8,
+                    CURLOPT_SSL_VERIFYPEER => false,
+                    CURLOPT_HTTPHEADER     => ['Authorization: Bearer ' . $waTok]
+                ]);
+                $mRes  = curl_exec($chM);
+                curl_close($chM);
+                $mJson = json_decode((string)$mRes, true);
+                $dlUrl = (string)($mJson['url'] ?? '');
+                $mime  = trim(explode(';', (string)($mJson['mime_type'] ?? $message['audio']['mime_type'] ?? 'audio/ogg'))[0]);
+                if ($mime === '') $mime = 'audio/ogg';
+
+                if ($dlUrl !== '') {
+                    // 2. Download raw voice note bytes
+                    $chD = curl_init($dlUrl);
+                    curl_setopt_array($chD, [
+                        CURLOPT_RETURNTRANSFER => true,
+                        CURLOPT_FOLLOWLOCATION => true,
+                        CURLOPT_TIMEOUT        => 12,
+                        CURLOPT_SSL_VERIFYPEER => false,
+                        CURLOPT_HTTPHEADER     => ['Authorization: Bearer ' . $waTok]
+                    ]);
+                    $audioBytes = curl_exec($chD);
+                    $dlCode     = (int)curl_getinfo($chD, CURLINFO_HTTP_CODE);
+                    curl_close($chD);
+
+                    if ($dlCode === 200 && is_string($audioBytes) && strlen($audioBytes) > 200 && strlen($audioBytes) < 8 * 1024 * 1024) {
+                        // 3. Transcribe voice note using Google Gemini multimodal audio
+                        $audioB64 = base64_encode($audioBytes);
+                        $tModels  = array_values(array_unique(array_filter([
+                            trim((string)setting('gemini_working_model', '')),
+                            'v1beta/models/gemini-3.5-flash-lite',
+                            'v1beta/models/gemini-3.8-flash',
+                            'v1beta/models/gemini-3-flash-preview'
+                        ])));
+                        $tPayload = json_encode([
+                            'contents' => [[
+                                'role'  => 'user',
+                                'parts' => [
+                                    ['text' => 'Listen carefully to this WhatsApp voice note from a client. Transcribe exactly what they said in natural Pakistani Roman Urdu (if spoken in Urdu/Hindi) or clean English (if spoken in English). Return ONLY the spoken transcript text, no commentary.'],
+                                    ['inlineData' => ['mimeType' => $mime, 'data' => $audioB64]]
+                                ]
+                            ]],
+                            'generationConfig' => ['temperature' => 0.1, 'maxOutputTokens' => 400]
+                        ]);
+                        foreach ($tModels as $tm) {
+                            $chT = curl_init("https://generativelanguage.googleapis.com/{$tm}:generateContent?key=" . urlencode($gKey));
+                            curl_setopt_array($chT, [
+                                CURLOPT_POST           => true,
+                                CURLOPT_POSTFIELDS     => $tPayload,
+                                CURLOPT_RETURNTRANSFER => true,
+                                CURLOPT_TIMEOUT        => 14,
+                                CURLOPT_SSL_VERIFYPEER => false,
+                                CURLOPT_HTTPHEADER     => ['Content-Type: application/json']
+                            ]);
+                            $tRes  = curl_exec($chT);
+                            $tCode = (int)curl_getinfo($chT, CURLINFO_HTTP_CODE);
+                            curl_close($chT);
+                            if ($tCode === 200 && $tRes) {
+                                $tj = json_decode($tRes, true);
+                                $txt = trim((string)($tj['candidates'][0]['content']['parts'][0]['text'] ?? ''));
+                                if ($txt !== '') { $spoken = $txt; break; }
+                            }
+                        }
+                    }
+                }
+            } catch (Exception $e) {
+                error_log('WhatsApp voice note transcription error: ' . $e->getMessage());
+            }
+        }
+
+        if ($spoken !== '') {
+            $msgText = '[Voice Note] ' . $spoken;
+        } else {
+            // Log & politely ask client to type 1 line if audio was unclear
+            try {
+                db()->prepare("INSERT INTO wa_messages (wa_msg_id, phone, name, direction, message, raw_payload, status) VALUES (?, ?, ?, 'in', '[Voice Note — unclear audio]', ?, 'received')")
+                    ->execute([$msgId, $senderPhone, $senderName, $rawInput]);
+            } catch (Exception $e) {}
+            if (!in_array($senderPhone, $pausedPhones)) {
+                send_meta_whatsapp_message($senderPhone, "G bilkul, aapka voice note mila! Thora clear nahi sunai diya — kya aap 1 short line mein likh kar bata sakte hain taake main foran guide kar sakoon? 😊", $recipientPhoneId);
+            }
+            http_response_code(200);
+            echo json_encode(['status' => 'voice_note_fallback_replied']);
+            exit;
+        }
     } else {
         $msgText = '';
     }
