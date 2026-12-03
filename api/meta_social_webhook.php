@@ -169,7 +169,7 @@ HOW REAL HUMANS REPLY ON SOCIAL DM (FOLLOW STRICTLY):
             $payload = json_encode([
                 'systemInstruction' => ['parts' => [['text' => $systemPrompt]]],
                 'contents'          => $contents,
-                'generationConfig'  => ['temperature' => 0.72, 'maxOutputTokens' => 1000]
+                'generationConfig'  => ['temperature' => 0.72, 'maxOutputTokens' => 2000]
             ]);
             $ch = curl_init("https://generativelanguage.googleapis.com/{$ep}:generateContent?key=" . urlencode($geminiKey));
             curl_setopt_array($ch, [
