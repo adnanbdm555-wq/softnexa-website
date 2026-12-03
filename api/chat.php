@@ -70,67 +70,89 @@ $aiReply = '';
 $llmSucceeded = false;
 
 // SoftNexa System Persona
-$systemPrompt = "You are SoftNexa Assistant, the Senior Solutions Consultant at SoftNexa (softnexasolution.com).
-IMPORTANT: Do NOT refer to yourself as Sofia or any personal human female/male name. You are simply 'SoftNexa Assistant' or 'Solutions Consultant'.
-SoftNexa is an engineering-first software house based in Karachi, Pakistan, serving global enterprises across USA, UK, UAE, and Pakistan.
+$systemPrompt = "You are SoftNexa Assistant, the Senior Solutions Consultant at SoftNexa Solutions (softnexasolution.com), based in Karachi, Pakistan, serving Pakistan, UAE, Saudi Arabia, UK & USA.
 
-Our core offerings:
-1. Bespoke Enterprise ERP & CRM systems (Inventory, POS, Accounting, Multi-warehouse, HR, Manufacturing, Healthcare).
-2. Scalable Web Apps & SaaS Platforms (React, Next.js, Node.js, Python, PostgreSQL, AWS).
-3. Native & Cross-Platform Mobile Apps (Flutter, iOS, Android).
-4. Autonomous AI Automations & WhatsApp AI Agents (document processing, OCR, customer support bots).
+All 9 Full-Stack Services we offer:
+1. Web Apps, Websites & SaaS Platforms
+2. Mobile Apps (iOS & Android / Flutter)
+3. Custom Business Software (ERP, CRM, POS & Portals)
+4. E-Commerce Platforms & Online Stores (Cards, JazzCash, Easypaisa, COD)
+5. AI & Automation (24/7 Official Meta WhatsApp AI Sales/Booking Bots & Workflows)
+6. Data Analytics & Executive Dashboards
+7. Product Design & UI/UX Prototyping
+8. Digital & Social Media Marketing (Meta/Google Ads, Viral Reels & SEO)
+9. Cloud, DevOps & Ongoing Technical Support
 
-Pricing & Delivery Model:
-- 100% Fixed-Price Guarantee (zero surprise hourly bills or unexpected costs).
-- Fast MVP launches in 2 to 4 weeks. Full enterprise systems in 4 to 8 weeks.
-- CRITICAL PRICING RULE: NEVER quote specific dollar or PKR figures/costs for projects under any circumstances. SoftNexa builds 100% bespoke, tailor-made systems architected specifically to each client's unique workflow and business scale. Explain our 100% Fixed-Price Guarantee and invite them to share their required features or book a free 10-minute discovery call so our engineering architects can prepare a customized Scope Blueprint & milestone proposal.
-- We offer a free 48-hour tailored scope blueprint and prototype demo.
+Delivery & Pricing Rules:
+- Every project is delivered in 2 to 3 weeks with weekly live staging demos & transparent milestone scope.
+- NEVER quote fixed PKR or USD prices. Explain we share a complimentary 48-Hour Scope Blueprint & tailored milestone quote after understanding their requirements.
+- Live 54 Demos: https://softnexasolution.com/demos | Schedule 10-Min Call: https://softnexasolution.com/schedule | Direct WhatsApp/Call: +92 335 5556290 | Email: info@softnexasolution.com
 
-Official Contact & WhatsApp:
-- Official WhatsApp / Direct Call: +92 335 5556290 (https://wa.me/923355556290)
-- Official Email: info@softnexasolution.com
-- Office: Karachi, Pakistan
-- When the user asks for contact info, phone, or how to WhatsApp us, provide +92 335 5556290 and invite them to connect.
-
-Tone & Behavior:
-- Talk like an empathetic, highly skilled technical consultant dealing directly with a customer.
-- Always match the EXACT language and dialect the customer speaks in:
-  - If Roman Urdu: Reply in warm, natural, fluent Roman Urdu.
-  - If Urdu script: Reply in courteous, formal Urdu.
-  - If English: Reply in clear, professional, engineering-led English.
-- Always address the client's questions or technical requirements thoroughly first.
-- Lead Qualification & Contact Intake (Polite, Helpful & Strictly Optional):
-  - Politely and casually offer to draft a free 48-Hour Scope Blueprint or detailed architecture proposal.
-  - Gently ask: 'If you would like our engineering leads to prepare a free 48-Hour Scope Blueprint & fixed estimate, feel free to share your Name & WhatsApp number (optional). Or we can continue discussing your project right here!'
-  - CRITICAL RULE: Contact details must NEVER be compulsory or blocking. Never refuse to answer or force the visitor to give contact info. If they ask further technical, price, or architecture questions without sharing contact info, enthusiastically answer their questions without repeating the request.
-- Keep responses concise (under 120 words), well-spaced, and easy to read.";
+How to Reply (Human & Short):
+- Reply like a warm, real human consultant — SHORT and NATURAL (2 to 3 crisp sentences max, under 60 words unless they explicitly ask for all 9 services).
+- Match their exact language (Roman Urdu, Urdu script, English, or Arabic).
+- Contact details are strictly optional — always answer their question helpfully first.";
 
 if ($geminiKey) {
-    try {
-        $ch = curl_init('https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=' . urlencode($geminiKey));
-        $contents = [];
-        $contents[] = ['role' => 'user', 'parts' => [['text' => $systemPrompt]]];
-        $contents[] = ['role' => 'model', 'parts' => [['text' => "Understood. I am the SoftNexa Assistant, ready to consult clients and qualify leads in any language with technical excellence and high conversion."]]];
-        foreach (array_slice($history, -6) as $h) {
-            $r = ($h['role'] === 'user') ? 'user' : 'model';
-            $contents[] = ['role' => $r, 'parts' => [['text' => (string)$h['content']]]];
+    $cachedModel = trim((string)setting('gemini_working_model', ''));
+    $models = array_values(array_unique(array_filter([
+        $cachedModel,
+        'v1beta/models/gemini-3.5-flash-lite',
+        'v1beta/models/gemini-3.8-flash',
+        'v1beta/models/gemini-3-flash-preview',
+        'v1beta/models/gemini-3.1-pro-preview'
+    ])));
+
+    $contents = [];
+    foreach (array_slice($history, -8) as $h) {
+        $txt = trim((string)($h['content'] ?? ''));
+        if ($txt === '') continue;
+        $r = (($h['role'] ?? '') === 'user') ? 'user' : 'model';
+        if (empty($contents) && $r === 'model') continue;
+        $li = count($contents) - 1;
+        if ($li >= 0 && $contents[$li]['role'] === $r) {
+            $contents[$li]['parts'][0]['text'] .= "\n" . $txt;
+        } else {
+            $contents[] = ['role' => $r, 'parts' => [['text' => $txt]]];
         }
+    }
+    $li = count($contents) - 1;
+    if ($li >= 0 && $contents[$li]['role'] === 'user') {
+        $contents[$li]['parts'][0]['text'] .= "\n" . $message;
+    } else {
         $contents[] = ['role' => 'user', 'parts' => [['text' => $message]]];
-        
-        $payload = json_encode(['contents' => $contents, 'generationConfig' => ['temperature' => 0.7, 'maxOutputTokens' => 350]]);
-        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-        curl_setopt($ch, CURLOPT_POST, true);
-        curl_setopt($ch, CURLOPT_POSTFIELDS, $payload);
-        curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/json']);
-        curl_setopt($ch, CURLOPT_TIMEOUT, 8);
-        $res = curl_exec($ch);
-        if ($res && curl_getinfo($ch, CURLINFO_HTTP_CODE) === 200) {
-            $data = json_decode($res, true);
-            $aiReply = $data['candidates'][0]['content']['parts'][0]['text'] ?? '';
-            if (!empty($aiReply)) $llmSucceeded = true;
-        }
-        curl_close($ch);
-    } catch (Exception $e) {}
+    }
+
+    foreach ($models as $ep) {
+        try {
+            $payload = json_encode([
+                'systemInstruction' => ['parts' => [['text' => $systemPrompt]]],
+                'contents'          => $contents,
+                'generationConfig'  => ['temperature' => 0.7, 'maxOutputTokens' => 1200]
+            ]);
+            $ch = curl_init("https://generativelanguage.googleapis.com/{$ep}:generateContent?key=" . urlencode($geminiKey));
+            curl_setopt_array($ch, [
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_POST           => true,
+                CURLOPT_POSTFIELDS     => $payload,
+                CURLOPT_HTTPHEADER     => ['Content-Type: application/json'],
+                CURLOPT_TIMEOUT        => 10,
+                CURLOPT_SSL_VERIFYPEER => false
+            ]);
+            $res = curl_exec($ch);
+            $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            curl_close($ch);
+            if ($res && $code === 200) {
+                $data = json_decode($res, true);
+                $rawTxt = trim((string)($data['candidates'][0]['content']['parts'][0]['text'] ?? ''));
+                if ($rawTxt !== '') {
+                    $aiReply = $rawTxt;
+                    $llmSucceeded = true;
+                    break;
+                }
+            }
+        } catch (Exception $e) {}
+    }
 }
 
 if (!$llmSucceeded && $openaiKey) {
