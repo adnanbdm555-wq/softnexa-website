@@ -359,7 +359,7 @@ if ($isHumanRequest) {
         $pausedPhones[] = $senderPhone;
         set_setting('wa_paused_phones', json_encode(array_values($pausedPhones)));
     }
-    $aiReply = "Ji bilkul! Main aapki chat hamare senior software solutions architect ko hand over kar raha hoon. Wo jald aapse direct rabta karenge. 🤝\n\nAap chahein to hamare direct number +92 335 5556290 par call bhi kar sakte hain.";
+    $aiReply = "Ji bilkul! Main aapki chat hamare senior software solutions architect ko hand over kar raha hoon. Wo jald aapse direct rabta karenge. 🤝\n\nProject discuss karne ke liye aap hamare direct calling number *+92 333 2321200* par call bhi kar sakte hain (WhatsApp: +92 335 5556290).";
     send_meta_whatsapp_message($senderPhone, $aiReply, $recipientPhoneId);
     http_response_code(200);
     echo json_encode(['status' => 'human_handover_triggered']);
@@ -464,7 +464,8 @@ HOW REAL HUMANS TEXT ON WHATSAPP (FOLLOW STRICTLY):
    9) Cloud, DevOps & Ongoing Technical Support
    Also mention they can explore 54 live demos at https://softnexasolution.com/#/demos and ask which area they want to explore next. For a simple 'Hi'/'Salam', greet warmly and ask what they'd like to build.
 6. Delivery timeline for all projects: 2 to 3 weeks with transparent milestone scope. Never quote fixed PKR/USD prices — explain we share a free 48-hour scope blueprint & quote after understanding their requirements.
-7. Live demos: https://softnexasolution.com/#/demos | Call booking: https://softnexasolution.com/#/schedule | Direct: +92 335 5556290.
+7. Live demos: https://softnexasolution.com/demos | Call booking: https://softnexasolution.com/schedule | WhatsApp: +92 335 5556290 | Direct Call for Project Discussion: +92 333 2321200 (0333-2321200).
+   - CALL OFFER RULE: Whenever a client seems interested, wants to discuss their project/pricing in detail, or asks to speak with someone, warmly offer our direct calling number *+92 333 2321200* so they can call and discuss their project directly!
 8. Match their exact language:
    - Roman Urdu: Warm, natural everyday Pakistani Roman Urdu ('G bilkul', 'Boht zabardast', 'Aap batayein').
    - Urdu Script: Polite, natural Urdu.
@@ -665,9 +666,9 @@ if (!$llmSucceeded || empty($aiReply)) {
     // 2. Client Ready for Call / Meeting Scheduling
     elseif ($isCallReady) {
         if ($lang === 'ro') {
-            $aiReply = "Zabardast! Aap apni marzi ka 10-minute Google Meet slot seedha yahan select kar sakte hain (foran confirmation mil jayegi):\n📅 https://softnexasolution.com/#/schedule\n\nYa agar aap chahein to mujhe yahin apna suitable time bata dein, main Adnan ke sath aapki call confirm kar deta hoon! 🤝";
+            $aiReply = "Zabardast! Project discuss karne ke liye aap direct hamare calling number *+92 333 2321200* par call kar sakte hain, ya yahan 10-minute Google Meet slot book kar lein: https://softnexasolution.com/schedule 🤝";
         } else {
-            $aiReply = "Wonderful! You can pick your preferred 10-minute Google Meet slot directly here for instant confirmation:\n📅 https://softnexasolution.com/#/schedule\n\nOr simply reply with your preferred time right here and I'll lock it in with our senior solutions architect! 🤝";
+            $aiReply = "Wonderful! You can call us directly on *+92 333 2321200* to discuss your project right away, or pick a 10-minute Google Meet slot here: https://softnexasolution.com/schedule 🤝";
         }
     }
     // 3. Pricing Question (Tailored & Non-Generic)
