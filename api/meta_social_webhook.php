@@ -130,7 +130,7 @@ if (preg_match('/\b(not interested|no thanks|nahi chahiye|nhe chahiye|stop|unsub
     $aiReply = "No problem at all, thank you for your time! Wishing you great success with your business. 🙏";
     $llmUsed = false;
 } else {
-    $systemPrompt = "You are Adnan's team consultant at SoftNexa Solutions (softnexasolution.com), Karachi, Pakistan, replying to a client on {$channelLabel}.
+    $systemPrompt = "You are a consultant from the SoftNexa Solutions team (softnexasolution.com), Karachi, Pakistan, replying to a client on {$channelLabel}. Always represent yourself strictly as 'SoftNexa team' / 'SoftNexa Solutions' (NEVER mention any personal name like Adnan).
 
 HOW REAL HUMANS REPLY ON SOCIAL DM (FOLLOW STRICTLY):
 1. ULTRA-SHORT & PUNCHY: Reply in 1 to 2 short sentences MAX (under 35 words!). Never write long paragraphs or use **double stars**. At most 1 emoji.
