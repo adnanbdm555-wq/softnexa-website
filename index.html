@@ -4359,18 +4359,14 @@ function foundingBlock(){
     '</div></div></div>';
 }
 function plansGrid(){
-  return regionNote()+'<div class="plans">'+PLANS.map(function(p,i){
+  return '<div class="plans">'+PLANS.map(function(p,i){
     return '<div class="plan'+(p[5]?' feature':'')+' rv d'+(i+1)+'">'+
       (p[5]?'<span class="tagx">Most chosen</span>':'')+
-      '<h3>'+p[0]+'</h3><div class="price">'+
-      (FOUNDING.on&&PLANS_FOUNDING[REGION][i]
-        ? '<span style="text-decoration:line-through;opacity:.42;font-size:1.3rem">'+PLANS_PRICE[REGION][i][0]+'</span> '+PLANS_FOUNDING[REGION][i]
-        : PLANS_PRICE[REGION][i][0])+
-      ' <small>'+PLANS_PRICE[REGION][i][1]+'</small></div>'+
-      (FOUNDING.on&&PLANS_FOUNDING[REGION][i]?'<p class="formnote" style="margin:0 0 6px;color:var(--mint)">Founding client rate \u00b7 '+FOUNDING.pct+'% off</p>':'')+
+      '<h3>'+p[0]+'</h3><div class="price" style="font-size:1.75rem">Custom Quote <small>· 2–3 Weeks</small></div>'+
+      '<p class="formnote" style="margin:0 0 8px;color:var(--mint)">Free 48-Hr Scope Blueprint · Milestone Delivery</p>'+
       '<p class="mut" style="font-size:.95rem">'+p[3]+'</p>'+
       '<ul>'+p[4].map(function(f){return '<li><b>✓</b>'+f+'</li>'}).join('')+'</ul>'+
-      '<a class="btn '+(p[5]?'btn-primary':'btn-ghost')+'" href="#/contact" data-nav>'+p[6]+'<span class="sh"></span></a></div>';
+      '<a class="btn '+(p[5]?'btn-primary':'btn-ghost')+'" href="/contact" data-nav>Request Free Blueprint<span class="sh"></span></a></div>';
   }).join('')+'</div>';
 }
 
@@ -4641,15 +4637,14 @@ PAGES.pricing=function(){
     '<div class="aurora"><div class="blob b"></div><div class="blob a"></div></div><div class="wrap">'+
     '<span class="tagpill">Engagements</span>'+
     '<h1>Three ways to<br>work with us.</h1>'+
-    '<p class="lede" style="margin-top:20px">Honest starting points, shown in the currency of your region — Pakistani clients are billed in rupees at local rates, international clients in dollars. The exact number comes from the blueprint stage, in writing.</p>'+
+    '<p class="lede" style="margin-top:20px">Every business workflow is unique. Instead of rigid price tags, we share a complimentary 48-hour Scope Blueprint with transparent milestone delivery in 2–3 weeks — zero hidden charges.</p>'+
     '</div></section>'+
     '<section style="padding-top:24px"><div class="wrap">'+plansGrid()+
     '<div class="grid2" style="margin-top:18px">'+
-      '<div class="card rv"><h3>Care plan</h3><div class="price" style="font-size:1.7rem">'+CARE_PRICE[REGION][0]+
-      ' <small>'+CARE_PRICE[REGION][1]+'</small></div>'+
-      '<p style="margin-top:8px">After the 90 days of cover: hosting, backups, monitoring, security patches and a monthly budget of hours for small changes. Cancel any month.</p></div>'+
-      '<div class="card rv d1"><h3>Full ERP or multi-branch build</h3><div class="price" style="font-size:1.7rem">'+BIG_PRICE[REGION]+'</div>'+
-      '<p style="margin-top:8px">Six or more modules, several locations, production or a companion mobile app. Always quoted after a blueprint — never from a price list.</p></div>'+
+      '<div class="card rv"><h3>Care &amp; Growth Plan</h3><div class="price" style="font-size:1.45rem">Flexible Monthly <small>· Cancel anytime</small></div>'+
+      '<p style="margin-top:8px">After launch: cloud hosting, daily backups, uptime monitoring, security patches and monthly enhancement hours tailored to your team.</p></div>'+
+      '<div class="card rv d1"><h3>Full ERP or Multi-Branch Build</h3><div class="price" style="font-size:1.45rem">Tailored Milestone Quote</div>'+
+      '<p style="margin-top:8px">Six or more modules, several locations, production or a companion mobile app. Always scoped cleanly in a free 48-hour blueprint.</p></div>'+
     '</div></div></section>'+
     '<section class="tight"><div class="wrap">'+foundingBlock()+'</div></section>'+
     '<section><div class="wrap">'+kicker('01','What moves the price')+
@@ -7604,13 +7599,13 @@ function verifyInit(root){
       '</div>'+
       '<div class="modlist"><div class="m"><i>'+icon('⏱',12)+'</i>Hours lost per month<em>'+Math.round(people*hours*4.33)+' hrs</em></div>'+
       '<div class="m"><i>'+icon('◈',12)+'</i>Module that fixes it<em>'+VPROBS[i][3]+'</em></div>'+
-      '<div class="m"><i>'+icon('₨',12)+'</i>Typical fix<em>'+locMoney(lo)+' – '+locMoney(hi)+'</em></div></div>'+
+      '<div class="m"><i>'+icon('₨',12)+'</i>Delivery &amp; Quote<em>2–3 Weeks · Free 48-Hr Scope</em></div></div>'+
       '<div style="margin-top:16px;padding:16px;border-radius:14px;border:1px solid '+tone+'55;background:color-mix(in srgb,'+tone+' 9%,transparent)">'+
       '<b style="color:'+tone+'">'+verdict+'</b>'+
       '<p class="mut" style="margin:8px 0 0;font-size:.92rem">'+note+'</p></div>'+
       '<div style="display:flex;gap:10px;margin-top:16px;flex-wrap:wrap">'+
-      '<a class="btn btn-primary btn-sm" href="#/contact" data-nav>Contact Us for a scope<span class="sh"></span></a>'+
-      '<a class="btn btn-ghost btn-sm" href="#/demos" data-nav>See it working first</a></div>';
+      '<a class="btn btn-primary btn-sm" href="/contact" data-nav>Get Free 48-Hr Scope<span class="sh"></span></a>'+
+      '<a class="btn btn-ghost btn-sm" href="/demos" data-nav>See it working first</a></div>';
   }
   var vt=null;
   function logRun(){ clearTimeout(vt); vt=setTimeout(function(){
