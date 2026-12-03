@@ -1873,14 +1873,26 @@ table.dmt tbody tr:hover{background:var(--glass)}
 .modalx .mx-x:hover{border-color:var(--iris)}
 .modalx .mx-fine{font-size:.76rem;color:var(--muted);margin:14px 0 0;opacity:.8}
 @media (max-width:640px){
-  .toastx{left:12px;right:12px;bottom:12px;width:auto}
-  .toastx .tx-art{height:70px}
-  .modalx{place-items:end center;padding:0}
-  .modalx .mx-box{grid-template-columns:1fr;border-radius:26px 26px 0 0;max-height:92vh;overflow-y:auto}
-  .modalx .mx-art{height:120px;min-height:0}
-  .modalx .mx-art .rings{width:130px;height:130px}
-  .modalx .mx-art .em{width:68px;height:68px;border-radius:20px}
-  .modalx .mx-art .em svg{width:32px;height:32px}
+  .toastx{left:14px;right:14px;bottom:82px;width:auto;max-width:320px;margin:0 auto;border-radius:16px}
+  .toastx .tx-art{height:46px}
+  .toastx .tx-art .em{width:34px;height:34px;border-radius:10px;left:12px}
+  .toastx .tx-art .em svg{width:18px;height:18px}
+  .toastx .tx-body{padding:11px 14px 13px}
+  .toastx h4{font-size:.92rem;margin-bottom:4px}
+  .toastx p{font-size:.8rem;margin-bottom:8px;line-height:1.4}
+  .toastx .tx-row .btn{padding:7px 12px;font-size:.78rem}
+  .modalx{place-items:center;padding:16px}
+  .modalx .mx-box{grid-template-columns:1fr;width:min(340px,calc(100vw - 32px));border-radius:20px;max-height:70vh;overflow-y:auto}
+  .modalx .mx-art{height:76px;min-height:0}
+  .modalx .mx-art .rings{width:96px;height:96px}
+  .modalx .mx-art .em{width:48px;height:48px;border-radius:14px}
+  .modalx .mx-art .em svg{width:24px;height:24px}
+  .modalx .mx-body{padding:18px 16px}
+  .modalx h3{font-size:1.16rem;margin-bottom:6px}
+  .modalx p{font-size:.84rem;margin-bottom:10px}
+  .modalx ul{gap:5px;margin-bottom:12px}
+  .modalx li{font-size:.82rem}
+  .modalx .mx-row .btn{padding:9px 14px;font-size:.84rem}
 }
 @media (prefers-reduced-motion: reduce){.toastx.in .tx-bar{animation:none}}
 
@@ -2052,7 +2064,20 @@ table.dmt tbody tr:hover{background:var(--glass)}
   .megamenu{display:none}
   .cta-sec{padding:24px 18px}
   .crumbs{font-size:.8rem}
-  .modalx .mx-box{max-height:88vh}
+  .modalx .mx-box{max-height:70vh}
+  /* Fix squished Before/After comparison cards & mobile section spacing */
+  .swap-panel{padding:20px 16px !important;min-height:auto !important;border-radius:18px !important}
+  .swap-panel h3{font-size:1.28rem !important;line-height:1.25 !important}
+  .swap-panel .ba{grid-template-columns:1fr !important;gap:12px !important;margin-top:16px !important}
+  .swap-panel .before,.swap-panel .after{padding:14px 15px !important;border-radius:14px !important}
+  .swap-panel .before p,.swap-panel .after p{font-size:.9rem !important;line-height:1.5 !important}
+  .metricrow{gap:14px !important;margin-top:16px !important;padding-top:14px !important}
+  .metricrow div b{font-size:1.25rem !important}
+  .swap-btn{padding:12px 14px !important}
+  section{padding:52px 0 !important}
+  .pagehead{padding:44px 0 26px !important}
+  .grid2,.grid3,.grid4,.demogrid,.fgrid{grid-template-columns:1fr !important;gap:14px !important}
+  .sx-chat-window{width:min(340px,calc(100vw - 28px)) !important;height:min(66vh,450px) !important;bottom:78px !important;right:14px !important;border-radius:18px !important}
 }
 
 @media (max-width:540px){
