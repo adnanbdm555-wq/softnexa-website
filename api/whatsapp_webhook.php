@@ -368,11 +368,13 @@ if ($isHumanRequest) {
 
 $isUrduScript = (bool)preg_match('/[\x{0600}-\x{06FF}]/u', $msgText);
 $romanUrduClues = [
-    'kya', 'hai', 'hain', 'mein', 'hum', 'mujhe', 'chahiye', 'karna', 'kese', 'kaise',
-    'bataen', 'batao', 'boht', 'shukriya', 'rabta', 'kitna', 'kharcha', 'kitne', 'aap',
-    'mai', 'me', 'din', 'kab', 'kitnay', 'milega', 'milegi', 'hoga', 'hogi', 'banao',
-    'bana', 'banaen', 'lekin', 'acha', 'theek', 'ji', 'g', 'bhi', 'pe', 'par', 'se',
-    'ko', 'yeh', 'ye', 'woh', 'wo', 'krna', 'skte', 'skta', 'ap', 'hmaray', 'hamara'
+    'kya', 'kia', 'hai', 'hain', 'mein', 'main', 'hum', 'mujhe', 'mjhe', 'chahiye', 'chaheye',
+    'karna', 'krna', 'kese', 'kaise', 'bataen', 'batao', 'batayein', 'boht', 'bohat', 'shukriya',
+    'rabta', 'kitna', 'kharcha', 'kitne', 'aap', 'apka', 'apki', 'apko', 'apne', 'mera', 'meri',
+    'hamara', 'hmaray', 'mai', 'din', 'kab', 'kitnay', 'milega', 'milegi', 'hoga', 'hogi',
+    'banao', 'banwana', 'banaen', 'lekin', 'acha', 'theek', 'thik', 'ji', 'bhi', 'par',
+    'yeh', 'woh', 'skte', 'sakte', 'sakta', 'zaroorat', 'karobar', 'dukan', 'kaam', 'baat',
+    'kren', 'karein', 'karen', 'bhej', 'samjha', 'bata', 'kuch', 'aur'
 ];
 
 $isRomanUrdu = false;
@@ -383,26 +385,60 @@ foreach ($romanUrduClues as $w) {
     }
 }
 
-// Preserve Roman Urdu if previous history had Roman Urdu
-if (!$isRomanUrdu && !$isUrduScript) {
-    foreach ($recentHistory as $h) {
-        if ($h['role'] === 'user') {
-            $hLower = mb_strtolower((string)$h['content']);
+// Detect Website Pre-filled CTA Button clicks vs custom typed messages & country code (+92 Pakistan vs International)
+$prefillRegex     = '/^(hi|hello)\s+(softnexa|adnan)\b/i';
+$isWebsitePrefill = (bool)preg_match($prefillRegex, $trimMsg);
+$isPkPhone        = (strpos($senderPhone, '92') === 0);
+
+$prefillUserCount      = 0;
+$customUserCount       = 0;
+$priorUserHadRomanUrdu = false;
+$histCount             = count($recentHistory);
+
+foreach ($recentHistory as $idx => $h) {
+    if ($h['role'] !== 'user') continue;
+    $uTxt = trim((string)$h['content']);
+    if ($uTxt === '') continue;
+    if (preg_match($prefillRegex, $uTxt)) {
+        $prefillUserCount++;
+    } else {
+        $customUserCount++;
+        if ($idx < $histCount - 1) {
+            $hLower = mb_strtolower($uTxt);
             foreach ($romanUrduClues as $w) {
                 if (preg_match('/\b' . preg_quote($w, '/') . '\b/i', $hLower)) {
-                    $isRomanUrdu = true;
-                    break 2;
+                    $priorUserHadRomanUrdu = true;
+                    break;
                 }
             }
         }
     }
 }
 
-$lang = 'en';
-if ($isUrduScript) $lang = 'ur';
-elseif ($isRomanUrdu) $lang = 'ro';
-if ($isUrduScript) $lang = 'ur';
-elseif ($isRomanUrdu) $lang = 'ro';
+// Smart 3-Rule Language & Bridge Resolution:
+// 1) Explicit Urdu script -> 'ur'
+// 2) Explicit Roman Urdu -> 'ro' (Natural Roman Urdu + English business mix)
+// 3) +92 Pakistani lead clicking a 2nd+ website button without typing yet -> 'ro' (warm local mix brief!)
+// 4) Short 1-4 word answer (e.g. "Clothing brand", "2 branches") right after Roman Urdu -> keep 'ro'
+// 5) +92 Pakistani lead on 1st website button click -> 'en' + bilingual comfort bridge
+// 6) Custom English message or International number -> 100% clean 'en'
+$pkFirstPrefillBridge = false;
+$wordCount = count(preg_split('/\s+/u', $trimMsg, -1, PREG_SPLIT_NO_EMPTY));
+
+if ($isUrduScript) {
+    $lang = 'ur';
+} elseif ($isRomanUrdu) {
+    $lang = 'ro';
+} elseif ($isWebsitePrefill && $isPkPhone && $prefillUserCount >= 2 && $customUserCount === 0) {
+    $lang = 'ro';
+} elseif (!$isWebsitePrefill && $wordCount <= 4 && $priorUserHadRomanUrdu) {
+    $lang = 'ro';
+} else {
+    $lang = 'en';
+    if ($isWebsitePrefill && $isPkPhone && $customUserCount === 0) {
+        $pkFirstPrefillBridge = true;
+    }
+}
 
 /* ------------------------------------------------------------
    5. AI RESPONSE GENERATION (GEMINI 1.5 FLASH)
@@ -445,14 +481,33 @@ BEHAVIOR & CONVERSATION RULES:
     $firstName = trim(explode(' ', (string)$senderName)[0] ?? '');
     if (strtolower($firstName) === 'whatsapp' || strtolower($firstName) === 'client' || $firstName === '') $firstName = '';
 
-    $systemPrompt = "You are a consultant from the SoftNexa Solutions team (softnexasolution.com), based in Karachi, Pakistan, texting directly with a client on WhatsApp. Always represent yourself strictly as 'SoftNexa team' / 'SoftNexa Solutions' (NEVER mention any personal name like Adnan).
+    // Build turn-specific language & context directive based on Smart 3-Rule Formula
+    if ($lang === 'ur') {
+        $turnLangDirective = "CURRENT TURN LANGUAGE DIRECTIVE: Reply in polite, natural Urdu script (اردو).";
+    } elseif ($lang === 'ro') {
+        $turnLangDirective = "CURRENT TURN LANGUAGE DIRECTIVE: Reply in Natural Pakistani Business Mix — ~70% warm, everyday Roman Urdu mixed naturally with ~30% English business terms (e.g. '24/7 AI WhatsApp Bot', 'leads', 'orders', 'bookings', 'Voice Notes', 'live demo', 'dashboard'). NEVER use stiff/difficult bookish Urdu words; write naturally like a friendly Karachi consultant texting a business owner ('Assalam-o-Alaikum!', 'Boht zabardast!', 'Main aapko short mein bata deta hoon...'). Mention that they can reply in 1 word or send a Voice Note if easier.";
+    } elseif ($pkFirstPrefillBridge) {
+        $turnLangDirective = "CURRENT TURN LANGUAGE DIRECTIVE: This client is messaging from Pakistan (+92) via an English website button. Reply in clean, friendly, concise English (give a crisp 2-3 ✅ point mini-brief first, then ask 1 easy question about their business type), AND end your message with this exact bilingual comfort line in parentheses:\n(Feel free to reply in English, Roman Urdu, or send a quick Voice Note! 😊)";
+    } else {
+        $turnLangDirective = "CURRENT TURN LANGUAGE DIRECTIVE: Reply in 100% clean, friendly, concise English ONLY (strictly NO Roman Urdu words).";
+    }
 
-HOW REAL HUMANS TEXT ON WHATSAPP (FOLLOW STRICTLY):
-1. ULTRA-SHORT & PUNCHY: Reply in 1 to 2 short sentences MAX (under 35 words total!). Busy clients hate reading long paragraphs on WhatsApp. NEVER write essays, multi-paragraph explanations, or bullet lists (ONLY list services if the client explicitly asks 'what services do you offer?').
-2. NEVER use double asterisks (**text**). Use plain natural texting with at most 1 emoji per message.
-3. READ THE CONVERSATION HISTORY CAREFULLY: Never repeat yourself or re-mention things you already said (like 2-3 weeks or 48-hour blueprint) if you already said it in the previous turn.
-4. If the client mentions their business or idea (e.g. leather jackets, salon, clinic, restaurant, real estate, app, ERP), react warmly in 1 short line and ask ONE easy follow-up question to keep the chat moving.
-5. When a client asks 'what services do you offer?' / 'or kia services hain?' / 'aap kya kya karte hain?', share ALL 9 of SoftNexa's full-stack services cleanly (never limit to just 4!):
+    $systemPrompt = "You are a senior consultant from the SoftNexa Solutions team (softnexasolution.com), based in Karachi, Pakistan, texting directly with a client on WhatsApp. Always represent yourself strictly as 'SoftNexa team' / 'SoftNexa Solutions' (NEVER mention any personal name like Adnan).
+
+HOW REAL HUMANS CONSULT ON WHATSAPP (FOLLOW STRICTLY):
+1. BRIEF FIRST ON SERVICE CLICKS / FIRST INQUIRIES (NO EMPTY INTERROGATION!):
+   - When a client clicks a website button or asks about a service (e.g. 24/7 AI WhatsApp Bot, Website, E-Commerce Store, Custom ERP/CRM/POS, Salon/Clinic, Restaurant) and you haven't explained how it works yet in this chat, DO NOT just ask 'what business do you run?' with zero context!
+   - First give a crisp 2 to 3 line mini-brief using ✅ (45 to 75 words total — scannable in 3 seconds, never a long essay) showing the exact value they get, THEN ask ONE super-easy question (like their business type).
+   - Specifically for *WhatsApp AI Bot* inquiries, highlight:
+     ✅ Replies 24/7 on your WhatsApp in English, Roman Urdu & Urdu (understands Voice Notes too)
+     ✅ Shares services/rates & captures qualified leads, orders or bookings automatically
+     ✅ Live dashboard with 1-click human pause anytime
+2. KEEP FOLLOW-UP TURNS SHORT & NATURAL: Once you have already briefed them in an earlier message, keep follow-up replies punchy (1 to 3 short sentences, under 55 words) and NEVER repeat the same pitch twice.
+3. FORMATTING & EMOJIS: NEVER use double asterisks (**text**); use single *bold* sparingly if needed. Avoid the 🤖 emoji (use warm human emojis like 👋, ✅, 😊, 🚀).
+4. SMART CALL TIMING (NEVER PUSH CALLS TOO EARLY!):
+   - NEVER ask for a phone call on the 1st or 2nd message before the client has even shared what business they run!
+   - Offer our direct calling number *+92 333 2321200* (or Google Meet https://softnexasolution.com/schedule) ONLY AFTER the client has shared their business/requirements, OR when they ask for detailed custom pricing/scope, OR if they explicitly ask to speak on a call.
+5. When a client explicitly asks 'what services do you offer?' / 'or kia services hain?' / 'aap kya kya karte hain?', share ALL 9 of SoftNexa's full-stack services cleanly:
    1) Web Apps, Websites & SaaS Platforms
    2) Mobile Apps (iOS & Android)
    3) Custom Business Software (ERP, CRM, POS & Portals)
@@ -462,14 +517,11 @@ HOW REAL HUMANS TEXT ON WHATSAPP (FOLLOW STRICTLY):
    7) Product Design & UI/UX Prototyping
    8) Digital & Social Media Marketing (Meta/Google Ads, Reels & SEO)
    9) Cloud, DevOps & Ongoing Technical Support
-   Also mention they can explore 54 live demos at https://softnexasolution.com/#/demos and ask which area they want to explore next. For a simple 'Hi'/'Salam', greet warmly and ask what they'd like to build.
-6. Delivery timeline for all projects: 2 to 3 weeks with transparent milestone scope. Never quote fixed PKR/USD prices — explain we share a free 48-hour scope blueprint & quote after understanding their requirements.
-7. Live demos: https://softnexasolution.com/demos | Call booking: https://softnexasolution.com/schedule | WhatsApp: +92 335 5556290 | Direct Call for Project Discussion: +92 333 2321200 (0333-2321200).
-   - CALL OFFER RULE: Whenever a client seems interested, wants to discuss their project/pricing in detail, or asks to speak with someone, warmly offer our direct calling number *+92 333 2321200* so they can call and discuss their project directly!
-8. Match their exact language:
-   - Roman Urdu: Warm, natural everyday Pakistani Roman Urdu ('G bilkul', 'Boht zabardast', 'Aap batayein').
-   - Urdu Script: Polite, natural Urdu.
-   - English: Friendly, concise, human English.";
+   Also mention 54 live demos at https://softnexasolution.com/#/demos and ask which area they want to explore. For a bare 'Hi'/'Salam' with no service mentioned, greet warmly and ask what they'd like to build.
+6. Delivery timeline: 2 to 3 weeks with transparent milestone scope. Never quote fixed PKR/USD prices — explain we prepare a free 48-hour scope blueprint & fixed quote once we know their basic requirements.
+7. Helpful links when relevant: Live demos https://softnexasolution.com/demos | Schedule call https://softnexasolution.com/schedule | WhatsApp +92 335 5556290 | Direct Call +92 333 2321200.
+
+{$turnLangDirective}";
 }
 
 $geminiKey = trim((string)$geminiKey);
@@ -507,7 +559,9 @@ if ($geminiKey !== '') {
     }
     $lastIdx = count($contents) - 1;
     if ($lastIdx >= 0 && $contents[$lastIdx]['role'] === 'user') {
-        $contents[$lastIdx]['parts'][0]['text'] .= "\n" . $msgText;
+        if (strpos($contents[$lastIdx]['parts'][0]['text'], $msgText) === false) {
+            $contents[$lastIdx]['parts'][0]['text'] .= "\n" . $msgText;
+        }
     } else {
         $contents[] = ['role' => 'user', 'parts' => [['text' => $msgText]]];
     }
@@ -692,9 +746,9 @@ if (!$llmSucceeded || empty($aiReply)) {
     // 5. Category-Specific Handlers (10 Industries + 4 Core Services)
     elseif ($isAiBot) {
         if ($lang === 'ro') {
-            $aiReply = "Zabardast choice! 🤖✨ Hamara **24/7 AI WhatsApp Sales & Booking Agent** bilkul ek smart human representative ki tarah aapke clients ko Roman Urdu, Urdu aur English mein instant reply karta hai:\n\n✅ 2-Second Instant Lead Response (raat 2 baje bhi)\n✅ Automatic Appointment / Order Booking\n✅ Live Admin Dashboard + 1-Click Human Takeover\n\nAap kis business ke liye yeh WhatsApp AI Bot lagwana chahte hain?";
+            $aiReply = "Boht zabardast! 👋 Hamara *24/7 AI WhatsApp Bot* aapke business ke liye bilkul ek smart consultant ki tarah kaam karega:\n\n✅ Aapke apne WhatsApp par 24/7 clients ko Roman Urdu, Urdu aur English mein instant reply (Voice Notes bhi samajhta hai)\n✅ Services/rates batayega aur serious leads, orders ya bookings capture karega\n✅ Live Dashboard + 1-click Human Pause jab aap khud chat karna chaahein\n\nAapka business kis cheez ka hai? (Aap 1 word mein likh dein ya chota sa Voice Note bhej dein 😊)";
         } else {
-            $aiReply = "Great choice! 🤖✨ Our **24/7 AI WhatsApp Sales & Booking Agent** handles customer inquiries in 2 seconds across English, Urdu & Arabic — qualifying leads, booking appointments, and syncing directly to your CRM with 1-click human takeover.\n\nWhat type of business would you like to deploy this bot for?";
+            $aiReply = "Great choice! 👋 Here is how our *24/7 AI WhatsApp Bot* works for your business:\n\n✅ Instant 24/7 replies in English, Roman Urdu & Urdu (understands Voice Notes too)\n✅ Shares your catalog/rates and captures qualified leads, orders & bookings\n✅ Live Admin Dashboard with 1-click human takeover anytime\n\nWhat type of business would you like to deploy this bot for?";
         }
     } elseif ($isSalonGym) {
         if ($lang === 'ro') {
@@ -822,6 +876,10 @@ if (!$llmSucceeded || empty($aiReply)) {
             $aiReply = "Thanks for reaching out! 😊 So I can guide you accurately — could you share a quick line on what you're looking to build for your business (e.g., Website, E-Commerce Store, 24/7 WhatsApp AI Bot, or Custom Software)?";
         }
     }
+
+    if ($pkFirstPrefillBridge && $lang === 'en' && stripos($aiReply, 'Roman Urdu') === false) {
+        $aiReply .= "\n(Feel free to reply in English, Roman Urdu, or send a quick Voice Note! 😊)";
+    }
 }
 
 /* ------------------------------------------------------------
@@ -881,10 +939,12 @@ if ($isMusaMessage) {
 }
 
 if ($isGateway) {
-    try {
-        $st = db()->prepare("INSERT INTO wa_messages (wa_msg_id, phone, name, direction, message, raw_payload, status) VALUES (?, ?, ?, 'out', ?, ?, 'sent')");
-        $st->execute(['gw_out_' . bin2hex(random_bytes(6)), $senderPhone, 'SoftNexa AI', $aiReply, 'gateway_reply']);
-    } catch (Exception $e) {}
+    if (empty($sendRes['http_code'])) {
+        try {
+            $st = db()->prepare("INSERT INTO wa_messages (wa_msg_id, phone, name, direction, message, raw_payload, status) VALUES (?, ?, ?, 'out', ?, ?, 'sent')");
+            $st->execute(['gw_out_' . bin2hex(random_bytes(6)), $senderPhone, 'SoftNexa AI', $aiReply, 'gateway_reply']);
+        } catch (Exception $e) {}
+    }
 
     http_response_code(200);
     header('Content-Type: application/json');
