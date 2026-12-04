@@ -681,10 +681,10 @@ function publish_next_auto_reel($forceManual = false) {
         }
     }
 
-    // 5. Save final status in database
+    // 5. Save final status in database (force fresh MySQL connection after long video upload & polling!)
     $succeeded = ($fbVideoId !== '' || $igMediaId !== '' || $liPostId !== '');
     $errText   = implode(' | ', $errors);
-    db()->prepare("UPDATE social_reels_queue SET status = ?, fb_video_id = ?, ig_media_id = ?, li_post_id = ?, last_error = ?, posted_at = IF(?, NOW(), posted_at) WHERE id = ?")
+    db(true)->prepare("UPDATE social_reels_queue SET status = ?, fb_video_id = ?, ig_media_id = ?, li_post_id = ?, last_error = ?, posted_at = IF(?, NOW(), posted_at) WHERE id = ?")
         ->execute([$succeeded ? 'posted' : 'failed', $fbVideoId, $igMediaId, $liPostId, $errText, $succeeded ? 1 : 0, $reel['id']]);
 
     if ($succeeded) {

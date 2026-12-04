@@ -21,8 +21,22 @@ if (!function_exists('mb_substr')) {
     function mb_substr($s, $start, $len = null) { return $len === null ? substr($s, $start) : substr($s, $start, $len); }
 }
 
-function db() {
+function db($forceReconnect = false) {
     static $pdo = null;
+    static $lastPing = 0;
+
+    if ($forceReconnect) {
+        $pdo = null;
+    } elseif ($pdo !== null && (time() - $lastPing) >= 10) {
+        // Hostinger shared MySQL closes idle connections after ~15-30s (e.g. during video uploads / API polling)
+        try {
+            $pdo->query('SELECT 1');
+            $lastPing = time();
+        } catch (Exception $e) {
+            $pdo = null;
+        }
+    }
+
     if ($pdo === null) {
         try {
             $pdo = new PDO(
@@ -32,6 +46,7 @@ function db() {
                  PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
                  PDO::ATTR_EMULATE_PREPARES => false]
             );
+            $lastPing = time();
             // Auto create tables if not exists
             static $checked = false;
             if (!$checked) {
@@ -64,6 +79,8 @@ function db() {
             }
             throw $e;
         }
+    } else {
+        $lastPing = time();
     }
     return $pdo;
 }
@@ -141,8 +158,13 @@ function setting($key, $default = null) {
     return $val;
 }
 function set_setting($key, $val) {
-    $st = db()->prepare('INSERT INTO settings (k, v) VALUES (?, ?) ON DUPLICATE KEY UPDATE v = VALUES(v)');
-    $st->execute([$key, $val]);
+    try {
+        $st = db()->prepare('INSERT INTO settings (k, v) VALUES (?, ?) ON DUPLICATE KEY UPDATE v = VALUES(v)');
+        $st->execute([$key, $val]);
+    } catch (PDOException $e) {
+        $st = db(true)->prepare('INSERT INTO settings (k, v) VALUES (?, ?) ON DUPLICATE KEY UPDATE v = VALUES(v)');
+        $st->execute([$key, $val]);
+    }
 }
 
 /* ---------- lead scoring (server-side, never trust the browser) ---------- */
