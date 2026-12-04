@@ -293,16 +293,42 @@ function maybe_refresh_linkedin_token() {
     return $token;
 }
 
-function load_reel_video_bytes($videoUrl) {
-    // Fast local read if hosted in our own /uploads/reels/ folder
-    $urlPath = (string)(parse_url($videoUrl, PHP_URL_PATH) ?? '');
-    if ($urlPath !== '' && strpos($urlPath, '/uploads/reels/') !== false) {
-        $localFile = __DIR__ . '/../uploads/reels/' . basename($urlPath);
-        if (is_file($localFile) && is_readable($localFile)) {
-            $bytes = @file_get_contents($localFile);
-            if (is_string($bytes) && strlen($bytes) > 1024) {
-                return ['ok' => true, 'bytes' => $bytes];
+function find_local_reel_file($videoUrl) {
+    $localName = '';
+    $queryStr  = (string)(parse_url($videoUrl, PHP_URL_QUERY) ?? '');
+    if ($queryStr !== '') {
+        parse_str($queryStr, $qParams);
+        if (!empty($qParams['f'])) {
+            $localName = basename((string)$qParams['f']);
+        }
+    }
+    if ($localName === '') {
+        $urlPath = (string)(parse_url($videoUrl, PHP_URL_PATH) ?? '');
+        if ($urlPath !== '' && strpos($urlPath, '/uploads/reels/') !== false) {
+            $localName = basename($urlPath);
+        }
+    }
+    if ($localName !== '') {
+        $candidates = [
+            dirname(__DIR__, 2) . '/reels_storage/' . $localName,
+            __DIR__ . '/../uploads/reels/' . $localName
+        ];
+        foreach ($candidates as $localFile) {
+            if (is_file($localFile) && is_readable($localFile) && filesize($localFile) > 1024) {
+                return $localFile;
             }
+        }
+    }
+    return '';
+}
+
+function load_reel_video_bytes($videoUrl) {
+    // Fast local read from persistent reels_storage/ (outside public_html) or /uploads/reels/
+    $localFile = find_local_reel_file($videoUrl);
+    if ($localFile !== '') {
+        $bytes = @file_get_contents($localFile);
+        if (is_string($bytes) && strlen($bytes) > 1024) {
+            return ['ok' => true, 'bytes' => $bytes];
         }
     }
 
@@ -582,7 +608,8 @@ function publish_next_auto_reel($forceManual = false) {
         } else {
             $fbPageToken = $pageToken;
 
-            // 3A. Publish to Facebook Page Reels (3-phase API with /videos fallback)
+            // 3A. Publish to Facebook Page Reels (direct binary upload if local file exists, else file_url)
+            $localVidPath = find_local_reel_file($videoUrl);
             $startRes = meta_http_request("https://graph.facebook.com/v21.0/{$realPageId}/video_reels", 'POST', [
                 'upload_phase' => 'start',
                 'access_token' => $fbPageToken
@@ -590,10 +617,20 @@ function publish_next_auto_reel($forceManual = false) {
             if (!empty($startRes['json']['video_id']) && !empty($startRes['json']['upload_url'])) {
                 $vidId = $startRes['json']['video_id'];
                 $upUrl = $startRes['json']['upload_url'];
-                $upRes = meta_http_request($upUrl, 'POST', '', [
-                    'Authorization: OAuth ' . $fbPageToken,
-                    'file_url: ' . $videoUrl
-                ], 60);
+                if ($localVidPath !== '') {
+                    $rawBytes = @file_get_contents($localVidPath);
+                    $upRes = meta_http_request($upUrl, 'POST', $rawBytes, [
+                        'Authorization: OAuth ' . $fbPageToken,
+                        'offset: 0',
+                        'file_size: ' . strlen((string)$rawBytes)
+                    ], 90);
+                    unset($rawBytes);
+                } else {
+                    $upRes = meta_http_request($upUrl, 'POST', '', [
+                        'Authorization: OAuth ' . $fbPageToken,
+                        'file_url: ' . $videoUrl
+                    ], 60);
+                }
                 if (!empty($upRes['json']['success'])) {
                     $finRes = meta_http_request("https://graph.facebook.com/v21.0/{$realPageId}/video_reels", 'POST', [
                         'upload_phase' => 'finish',
@@ -612,12 +649,31 @@ function publish_next_auto_reel($forceManual = false) {
                 }
             }
 
+            // Fallback to standard Page /videos endpoint (supports 1:1 square MP4 via direct CURLFile upload!)
             if ($fbVideoId === '') {
-                $fbFallback = meta_http_request("https://graph.facebook.com/v21.0/{$realPageId}/videos", 'POST', [
-                    'file_url'     => $videoUrl,
-                    'description'  => $fbIgCaption,
-                    'access_token' => $fbPageToken
-                ], [], 60);
+                if ($localVidPath !== '' && class_exists('CURLFile')) {
+                    $chFb = curl_init("https://graph-video.facebook.com/v21.0/{$realPageId}/videos");
+                    curl_setopt_array($chFb, [
+                        CURLOPT_POST           => true,
+                        CURLOPT_RETURNTRANSFER => true,
+                        CURLOPT_TIMEOUT        => 90,
+                        CURLOPT_SSL_VERIFYPEER => false,
+                        CURLOPT_POSTFIELDS     => [
+                            'source'       => new CURLFile($localVidPath, 'video/mp4', basename($localVidPath)),
+                            'description'  => $fbIgCaption,
+                            'access_token' => $fbPageToken
+                        ]
+                    ]);
+                    $fbRaw  = curl_exec($chFb);
+                    curl_close($chFb);
+                    $fbFallback = ['json' => json_decode((string)$fbRaw, true)];
+                } else {
+                    $fbFallback = meta_http_request("https://graph.facebook.com/v21.0/{$realPageId}/videos", 'POST', [
+                        'file_url'     => $videoUrl,
+                        'description'  => $fbIgCaption,
+                        'access_token' => $fbPageToken
+                    ], [], 60);
+                }
                 if (!empty($fbFallback['json']['id'])) {
                     $fbVideoId = $fbFallback['json']['id'];
                     // Remove prior FB Reel error since fallback succeeded

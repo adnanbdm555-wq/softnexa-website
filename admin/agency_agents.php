@@ -819,18 +819,35 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && csrf_ok()) {
         $rCaption = trim((string)($_POST['reel_caption'] ?? ''));
         $rUrl     = trim((string)($_POST['reel_video_url'] ?? ''));
 
-        if (!empty($_FILES['reel_file']['tmp_name']) && is_uploaded_file($_FILES['reel_file']['tmp_name'])) {
+        $fileErr = (int)($_FILES['reel_file']['error'] ?? UPLOAD_ERR_NO_FILE);
+        if ($fileErr === UPLOAD_ERR_INI_SIZE || $fileErr === UPLOAD_ERR_FORM_SIZE) {
+            $runError = 'Video file PHP upload size limit se bari hai — 10-20s ki compressed MP4 (under 30 MB) select karein.';
+        } elseif (!empty($_FILES['reel_file']['tmp_name']) && is_uploaded_file($_FILES['reel_file']['tmp_name'])) {
             $ext = strtolower(pathinfo((string)$_FILES['reel_file']['name'], PATHINFO_EXTENSION));
             if (!in_array($ext, ['mp4', 'mov'])) {
-                $runError = 'Sirf .MP4 ya .MOV vertical Reel video upload karein (Meta Reels API requirement).';
+                $runError = 'Sirf .MP4 ya .MOV video upload karein.';
             } else {
-                $upDir = __DIR__ . '/../uploads/reels';
-                if (!is_dir($upDir)) @mkdir($upDir, 0755, true);
                 $fname = 'reel_' . date('Ymd_His') . '_' . bin2hex(random_bytes(3)) . '.' . $ext;
-                if (@move_uploaded_file($_FILES['reel_file']['tmp_name'], $upDir . '/' . $fname)) {
-                    $rUrl = 'https://softnexasolution.com/uploads/reels/' . $fname;
+                // Primary persistent folder OUTSIDE public_html so Hostinger Git Deploys NEVER delete uploaded videos!
+                $persistDir = dirname(__DIR__, 2) . '/reels_storage';
+                $fallbackDir = __DIR__ . '/../uploads/reels';
+                if (!is_dir($persistDir)) @mkdir($persistDir, 0755, true);
+                if (!is_dir($fallbackDir)) @mkdir($fallbackDir, 0755, true);
+
+                $savedPath = '';
+                if (is_dir($persistDir) && is_writable($persistDir) && @move_uploaded_file($_FILES['reel_file']['tmp_name'], $persistDir . '/' . $fname)) {
+                    $savedPath = $persistDir . '/' . $fname;
+                    @copy($savedPath, $fallbackDir . '/' . $fname);
+                } elseif (@move_uploaded_file($_FILES['reel_file']['tmp_name'], $fallbackDir . '/' . $fname)) {
+                    $savedPath = $fallbackDir . '/' . $fname;
+                }
+
+                if ($savedPath !== '' && is_file($savedPath) && filesize($savedPath) > 1024) {
+                    $proto = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https://' : 'https://';
+                    $host  = $_SERVER['HTTP_HOST'] ?? 'softnexasolution.com';
+                    $rUrl  = $proto . $host . '/api/reel_media.php?f=' . rawurlencode($fname);
                 } else {
-                    $runError = 'Server par uploads/reels/ folder mein video save nahi ho saki.';
+                    $runError = 'Server par video file save nahi ho saki.';
                 }
             }
         }
@@ -839,8 +856,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && csrf_ok()) {
                 $runError = 'MP4 video file select karein ya valid public https:// MP4 video URL paste karein.';
             } else {
                 db()->prepare("INSERT INTO social_reels_queue (title, video_url, caption, status) VALUES (?, ?, ?, 'queued')")
-                    ->execute([$rTitle ?: 'SoftNexa Reel', $rUrl, $rCaption]);
-                $runNotice = '🎬 Reel Queue mein add ho gayi! Daily Cron isay auto-publish kar dega (ya abhi "Publish Next Reel Now" click karein).';
+                    ->execute([$rTitle ?: 'SoftNexa Video', $rUrl, $rCaption]);
+                $runNotice = '🎬 Video persistent storage aur Queue mein safe ho gayi! Ab "🚀 Publish Next Video Now" dabayein (ya 6:00 AM Cron khud post kar dega).';
             }
         }
     } elseif ($action === 'run_seo_watchdog_now') {
