@@ -219,14 +219,62 @@ $targetPhone   = preg_replace('/[^0-9]/', '', (string)($_POST['target_phone'] ??
 if (str_starts_with($targetPhone, '03')) $targetPhone = '92' . substr($targetPhone, 1);
 $targetEmail   = trim((string)($_POST['target_email'] ?? ($_GET['email'] ?? '')));
 $targetName    = trim((string)($_POST['target_name'] ?? ($_GET['name'] ?? '')));
-$fbPageId      = trim((string)setting('fb_page_id', ''));
-$fbPageToken   = trim((string)setting('fb_page_token', ''));
+$fbPageId       = trim((string)setting('fb_page_id', ''));
+$fbPageToken    = trim((string)setting('fb_page_token', ''));
+$liAccessToken  = trim((string)setting('li_access_token', ''));
+$liAuthorUrn    = trim((string)setting('li_author_urn', ''));
+$liClientId     = trim((string)setting('li_client_id', ''));
+$liClientSecret = trim((string)setting('li_client_secret', ''));
+$liProfileName  = trim((string)setting('li_profile_name', ''));
 
 $resultText = '';
 $resultSource = '';
 $runNotice = '';
 $runError = '';
 $historyList = [];
+
+// Handle LinkedIn 1-Click OAuth Callback (?li_oauth=callback&code=...)
+if (($_GET['li_oauth'] ?? '') === 'callback') {
+    $oauthState = (string)($_GET['state'] ?? '');
+    $savedState = (string)($_SESSION['li_oauth_state'] ?? '');
+    if (!empty($_GET['error'])) {
+        $runError = 'LinkedIn OAuth Error: ' . trim((string)($_GET['error_description'] ?? $_GET['error']));
+    } elseif ($oauthState === '' || $savedState === '' || !hash_equals($savedState, $oauthState)) {
+        $runError = 'LinkedIn OAuth state mismatch — please click 1-Click LinkedIn Login again.';
+    } elseif (!empty($_GET['code']) && $liClientId !== '' && $liClientSecret !== '') {
+        $proto = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https://' : 'https://';
+        $host  = $_SERVER['HTTP_HOST'] ?? 'softnexasolution.com';
+        $redir = $proto . $host . '/admin/agency_agents.php?li_oauth=callback';
+
+        $tokRes = linkedin_http_request('https://www.linkedin.com/oauth/v2/accessToken', 'POST', http_build_query([
+            'grant_type'    => 'authorization_code',
+            'code'          => trim((string)$_GET['code']),
+            'redirect_uri'  => $redir,
+            'client_id'     => $liClientId,
+            'client_secret' => $liClientSecret
+        ]), ['Content-Type: application/x-www-form-urlencoded'], 20);
+
+        if ($tokRes['code'] === 200 && !empty($tokRes['json']['access_token'])) {
+            $liAccessToken = trim((string)$tokRes['json']['access_token']);
+            set_setting('li_access_token', $liAccessToken);
+            if (!empty($tokRes['json']['expires_in'])) {
+                set_setting('li_token_expires_at', (string)(time() + (int)$tokRes['json']['expires_in']));
+            }
+            if (!empty($tokRes['json']['refresh_token'])) {
+                set_setting('li_refresh_token', trim((string)$tokRes['json']['refresh_token']));
+            }
+            $who = resolve_linkedin_author_urn($liAccessToken, $liAuthorUrn);
+            if (!empty($who['ok'])) {
+                $liProfileName = trim((string)setting('li_profile_name', $who['label']));
+                $runNotice = '💼 LinkedIn Connected Successfully: ' . $who['label'] . '!';
+            } else {
+                $runNotice = '💼 LinkedIn Access Token saved! Note: ' . ($who['error'] ?? '');
+            }
+        } else {
+            $runError = 'LinkedIn Token Exchange Failed: ' . ($tokRes['json']['error_description'] ?? $tokRes['body'] ?? 'Unknown error');
+        }
+    }
+}
 
 // Helper: Discover working Gemini models via Google ListModels API
 function discover_gemini_models($key) {
@@ -710,6 +758,58 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && csrf_ok()) {
         set_setting('fb_page_id', $fbPageId);
         set_setting('fb_page_token', $fbPageToken);
         $runNotice = '📘 Facebook Page Auto-Publish settings saved successfully!';
+    } elseif ($action === 'save_li_settings') {
+        $liAccessToken  = trim((string)($_POST['li_access_token'] ?? ''));
+        $liAuthorUrn    = trim((string)($_POST['li_author_urn'] ?? ''));
+        $liClientId     = trim((string)($_POST['li_client_id'] ?? $liClientId));
+        $liClientSecret = trim((string)($_POST['li_client_secret'] ?? $liClientSecret));
+        set_setting('li_access_token', $liAccessToken);
+        set_setting('li_author_urn', $liAuthorUrn);
+        set_setting('li_client_id', $liClientId);
+        set_setting('li_client_secret', $liClientSecret);
+
+        if ($liAccessToken !== '') {
+            $who = resolve_linkedin_author_urn($liAccessToken, $liAuthorUrn);
+            if (!empty($who['ok'])) {
+                $liProfileName = trim((string)setting('li_profile_name', $who['label']));
+                $runNotice = '💼 LinkedIn Connected & Verified: ' . $who['label'] . '!';
+            } else {
+                $runError = '💼 LinkedIn Token saved, lekin verification warning: ' . ($who['error'] ?? 'Check scopes');
+            }
+        } else {
+            $runNotice = '💼 LinkedIn settings updated (Access Token cleared / OAuth credentials saved).';
+        }
+    } elseif ($action === 'start_li_oauth') {
+        $liClientId     = trim((string)($_POST['li_client_id'] ?? $liClientId));
+        $liClientSecret = trim((string)($_POST['li_client_secret'] ?? $liClientSecret));
+        $liAuthorUrn    = trim((string)($_POST['li_author_urn'] ?? $liAuthorUrn));
+        set_setting('li_client_id', $liClientId);
+        set_setting('li_client_secret', $liClientSecret);
+        set_setting('li_author_urn', $liAuthorUrn);
+
+        if ($liClientId === '' || $liClientSecret === '') {
+            $runError = '1-Click OAuth ke liye pehle LinkedIn Client ID aur Client Secret enter karein (ya seedha LinkedIn Token Generator se Access Token paste kar dein).';
+        } else {
+            $state = bin2hex(random_bytes(12));
+            $_SESSION['li_oauth_state'] = $state;
+            $proto = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https://' : 'https://';
+            $host  = $_SERVER['HTTP_HOST'] ?? 'softnexasolution.com';
+            $redir = $proto . $host . '/admin/agency_agents.php?li_oauth=callback';
+            // Request OpenID + Personal Share (+ Org Share if numeric Company Page ID was entered)
+            $scopes = 'openid profile w_member_social';
+            if ($liAuthorUrn !== '' && (preg_match('/^\d+$/', $liAuthorUrn) || strpos($liAuthorUrn, 'urn:li:organization:') === 0)) {
+                $scopes .= ' w_organization_social';
+            }
+            $authUrl = 'https://www.linkedin.com/oauth/v2/authorization?' . http_build_query([
+                'response_type' => 'code',
+                'client_id'     => $liClientId,
+                'redirect_uri'  => $redir,
+                'state'         => $state,
+                'scope'         => $scopes
+            ]);
+            header('Location: ' . $authUrl);
+            exit;
+        }
     } elseif ($action === 'save_reels_settings') {
         set_setting('auto_reels_enabled', isset($_POST['auto_reels_enabled']) ? '1' : '0');
         set_setting('auto_reels_loop', isset($_POST['auto_reels_loop']) ? '1' : '0');
@@ -1181,13 +1281,43 @@ admin_head('agency_agents.php', 'Agency Agents Squad · ' . ADMIN_TITLE);
   </form>
 
   <hr style="border:0;border-top:1px solid var(--line);margin:14px 0">
-  <div style="font-size:.82rem;font-weight:700;margin-bottom:8px">📘 Facebook Page 1-Click Auto-Publish (Optional — Meta Graph API)</div>
+  <div style="font-size:.82rem;font-weight:700;margin-bottom:8px">📘 Facebook Page + 📸 Instagram Reels Auto-Publish (Meta Graph API)</div>
   <form method="post" autocomplete="off" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
     <input type="hidden" name="csrf" value="<?= e(csrf()) ?>">
     <input type="hidden" name="action" value="save_fb_settings">
     <input type="text" name="fb_page_id" autocomplete="off" value="<?= e($fbPageId) ?>" placeholder="Facebook Page ID (use: me)" style="width:220px;font-family:monospace;font-size:.82rem;padding:8px 12px">
     <input type="password" name="fb_page_token" autocomplete="new-password" value="<?= e($fbPageToken) ?>" placeholder="Never-Expiring Page Token (pages_manage_posts + instagram_content_publish)" style="flex:1;min-width:240px;font-family:monospace;font-size:.82rem;padding:8px 12px">
-    <button type="submit" class="btn" style="padding:8px 14px;font-size:.82rem;background:#1877F2;color:#fff;border:0">💾 Save FB Page</button>
+    <button type="submit" class="btn" style="padding:8px 14px;font-size:.82rem;background:#1877F2;color:#fff;border:0">💾 Save FB + IG</button>
+  </form>
+
+  <hr style="border:0;border-top:1px solid var(--line);margin:14px 0">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
+    <div style="font-size:.82rem;font-weight:700">
+      💼 LinkedIn Auto-Video Publish (Personal Profile ya Company Page)
+      <?php if ($liAccessToken !== ''): ?>
+        <span style="margin-left:6px;font-size:.72rem;padding:2px 8px;border-radius:99px;background:rgba(16,185,129,.15);color:#059669">🟢 Connected<?= $liProfileName ? ': ' . e($liProfileName) : '' ?></span>
+      <?php endif; ?>
+    </div>
+    <a href="https://www.linkedin.com/developers/tools/oauth/token-generator" target="_blank" rel="noopener" style="font-size:.76rem;color:#0A66C2;font-weight:700;text-decoration:none">
+      🔑 Open LinkedIn 30-Sec Token Generator ↗
+    </a>
+  </div>
+  <form method="post" autocomplete="off" style="display:grid;gap:8px">
+    <input type="hidden" name="csrf" value="<?= e(csrf()) ?>">
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+      <input type="text" name="li_author_urn" autocomplete="off" value="<?= e($liAuthorUrn) ?>" placeholder="Blank = Personal Profile (ya Company Page ID e.g. 104829102)" style="width:290px;font-family:monospace;font-size:.8rem;padding:8px 12px">
+      <input type="password" name="li_access_token" autocomplete="new-password" value="<?= e($liAccessToken) ?>" placeholder="LinkedIn OAuth Access Token (AQV... — scopes: openid, profile, w_member_social)" style="flex:1;min-width:260px;font-family:monospace;font-size:.8rem;padding:8px 12px">
+      <button type="submit" name="action" value="save_li_settings" class="btn" style="padding:8px 14px;font-size:.82rem;background:#0A66C2;color:#fff;border:0;font-weight:700">💾 Save &amp; Verify LinkedIn</button>
+    </div>
+    <details style="font-size:.77rem;color:var(--mut);margin-top:2px">
+      <summary style="cursor:pointer;font-weight:600;color:#0A66C2">Optional: 1-Click Browser OAuth Login (Client ID &amp; Secret)</summary>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px;padding:8px;border-radius:8px;background:rgba(10,102,194,.05)">
+        <input type="text" name="li_client_id" value="<?= e($liClientId) ?>" placeholder="LinkedIn Client ID" style="width:190px;font-family:monospace;font-size:.78rem;padding:6px 10px">
+        <input type="password" name="li_client_secret" autocomplete="new-password" value="<?= e($liClientSecret) ?>" placeholder="LinkedIn Client Secret" style="width:220px;font-family:monospace;font-size:.78rem;padding:6px 10px">
+        <button type="submit" name="action" value="start_li_oauth" class="btn sm" style="background:#0A66C2;color:#fff;border:0;padding:6px 12px;font-weight:700">🔗 1-Click Connect LinkedIn</button>
+        <span style="font-size:.72rem">Redirect URL: <code style="user-select:all">https://softnexasolution.com/admin/agency_agents.php?li_oauth=callback</code></span>
+      </div>
+    </details>
   </form>
 </div>
 
@@ -1248,14 +1378,20 @@ $wdLast   = setting('seo_watchdog_last_run', 'Not run yet');
   <?php endif; ?>
 </div>
 
-<!-- DAILY AUTO-REELS ENGINE (FACEBOOK REELS + INSTAGRAM REELS) -->
-<div class="card" style="margin-bottom:20px;border:1.5px solid rgba(225,48,108,.35);background:linear-gradient(135deg,rgba(24,119,242,.04) 0%,rgba(225,48,108,.05) 100%)">
-  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px">
+<!-- DAILY AUTO-VIDEO & REELS ENGINE (FACEBOOK + INSTAGRAM + LINKEDIN) -->
+<div class="card" style="margin-bottom:20px;border:1.5px solid rgba(10,102,194,.35);background:linear-gradient(135deg,rgba(24,119,242,.04) 0%,rgba(225,48,108,.04) 50%,rgba(10,102,194,.05) 100%)">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px">
     <div>
-      <h2 style="margin:0;font-size:1.08rem;display:flex;align-items:center;gap:8px">
-        <span>🎬</span> <span>Daily Auto-Reels Engine (Facebook Reels + Instagram Reels)</span>
+      <h2 style="margin:0;font-size:1.08rem;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <span>🎬</span> <span>Daily Auto-Video Engine (Facebook + Instagram + LinkedIn)</span>
+        <button type="button" onclick="document.getElementById('key-panel').style.display='block';document.getElementById('key-panel').scrollIntoView({behavior:'smooth'});" style="cursor:pointer;border:0;font-size:.71rem;padding:2px 8px;border-radius:99px;font-weight:700;background:<?= $fbPageToken !== '' ? 'rgba(16,185,129,.15);color:#059669' : 'rgba(245,158,11,.16);color:#b45309' ?>">
+          <?= $fbPageToken !== '' ? '🟢 FB + IG Ready' : '⚙️ Connect FB + IG' ?>
+        </button>
+        <button type="button" onclick="document.getElementById('key-panel').style.display='block';document.getElementById('key-panel').scrollIntoView({behavior:'smooth'});" style="cursor:pointer;border:0;font-size:.71rem;padding:2px 8px;border-radius:99px;font-weight:700;background:<?= $liAccessToken !== '' ? 'rgba(10,102,194,.15);color:#0A66C2' : 'rgba(245,158,11,.16);color:#b45309' ?>">
+          <?= $liAccessToken !== '' ? '🟢 LinkedIn Ready' : '⚙️ Connect LinkedIn' ?>
+        </button>
       </h2>
-      <span style="font-size:.8rem;color:var(--mut)">MP4 Reels upload kar ke queue mein daal dein — Hostinger Daily Cron har roz khud fresh Gemini AI caption ke sath <b>Facebook + Instagram (@adnan_promotion)</b> dono par publish kar dega! | Last Run: <b><?= e($lastReelRun) ?></b></span>
+      <span style="font-size:.8rem;color:var(--mut)">10–20 second ki MP4 videos upload kar ke queue mein daal dein — Hostinger Daily Cron har roz khud fresh Gemini AI caption ke sath <b>Facebook Reels + Instagram Reels + LinkedIn</b> teeno par publish kar dega! | Last Run: <b><?= e($lastReelRun) ?></b></span>
     </div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
       <form method="post" style="display:inline-flex;gap:10px;align-items:center;margin:0">
@@ -1272,34 +1408,47 @@ $wdLast   = setting('seo_watchdog_last_run', 'Not run yet');
       <form method="post" style="margin:0">
         <input type="hidden" name="csrf" value="<?= e(csrf()) ?>">
         <input type="hidden" name="action" value="run_auto_reel_now">
-        <button type="submit" class="btn sm" style="background:linear-gradient(135deg,#1877F2,#E1306C);color:#fff;border:0;padding:7px 14px;font-weight:700">🚀 Publish Next Reel Now (FB + IG)</button>
+        <button type="submit" class="btn sm" style="background:linear-gradient(135deg,#1877F2,#E1306C,#0A66C2);color:#fff;border:0;padding:7px 14px;font-weight:700">🚀 Publish Next Video Now (FB + IG + LI)</button>
       </form>
     </div>
   </div>
 
-  <form method="post" enctype="multipart/form-data" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;align-items:end;padding:12px;border-radius:10px;background:rgba(255,255,255,.6);border:1px solid var(--line);margin-bottom:12px">
+  <details style="margin-bottom:12px;padding:9px 12px;border-radius:10px;background:rgba(10,102,194,.05);border:1px solid rgba(10,102,194,.2);font-size:.79rem;line-height:1.55">
+    <summary style="cursor:pointer;font-weight:700;color:#0A66C2">📖 2-Minute Setup Guide (LinkedIn + Facebook + Instagram Auto-Posting Kaise Chalayein)</summary>
+    <div style="margin-top:8px;display:grid;gap:6px;color:var(--ink)">
+      <div><b>1️⃣ LinkedIn Connect (2 Mins):</b> <a href="https://www.linkedin.com/developers/apps/new" target="_blank" rel="noopener" style="color:#0A66C2;font-weight:700">linkedin.com/developers/apps/new</a> par free app banayein &rarr; <b>Products</b> tab mein <i>"Share on LinkedIn"</i> aur <i>"Sign In with LinkedIn using OpenID Connect"</i> Request/Enable karein &rarr; phir <a href="https://www.linkedin.com/developers/tools/oauth/token-generator" target="_blank" rel="noopener" style="color:#0A66C2;font-weight:700">OAuth Token Generator</a> khol kar scopes (<code>openid</code>, <code>profile</code>, <code>w_member_social</code>) tick karein aur Access Token copy kar ke upar <b>⚙️ Key &amp; Social Settings</b> mein save kar dein! <i>(Company Page par post karne ke liye "Advertising API / Community Management API" se <code>w_organization_social</code> le kar Company Page ID daal dein).</i></div>
+      <div><b>2️⃣ Facebook + Instagram Connect:</b> Apna Never-Expiring Meta Page Token (scopes: <code>pages_manage_posts</code>, <code>pages_show_list</code>, <code>instagram_basic</code>, <code>instagram_content_publish</code>) upar <b>⚙️ Key &amp; Social Settings</b> mein save karein (Instagram Business account aapke FB Page se linked hona chahiye).</div>
+      <div><b>3️⃣ Daily Auto-Schedule (Hostinger Cron):</b> Hostinger <b>hPanel &rarr; Advanced &rarr; Cron Jobs &rarr; Type: Custom / Curl</b> mein rozana 1 dafa (maslan dopahar 12:00 PM) neeche diya gaya Cron URL set kar dein — rozana 1 queued 10–20s video khud teeno platforms par post ho jayegi!</div>
+    </div>
+  </details>
+
+  <form method="post" enctype="multipart/form-data" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;align-items:end;padding:12px;border-radius:10px;background:rgba(255,255,255,.6);border:1px solid var(--line);margin-bottom:12px">
     <input type="hidden" name="csrf" value="<?= e(csrf()) ?>">
     <input type="hidden" name="action" value="upload_reel_queue">
     <div>
-      <label style="display:block;font-size:.74rem;font-weight:700;margin-bottom:4px">Reel Topic / Title *</label>
+      <label style="display:block;font-size:.74rem;font-weight:700;margin-bottom:4px">Video Topic / Title *</label>
       <input type="text" name="reel_title" required placeholder="e.g. 24/7 AI WhatsApp Sales Bot Demo" style="width:100%;padding:7px 10px;font-size:.82rem">
     </div>
     <div>
-      <label style="display:block;font-size:.74rem;font-weight:700;margin-bottom:4px">Upload Vertical MP4 Reel (9:16)</label>
+      <label style="display:block;font-size:.74rem;font-weight:700;margin-bottom:4px">Upload 10–20s MP4 Video (9:16)</label>
       <input type="file" name="reel_file" accept=".mp4,.mov,video/mp4" style="width:100%;padding:5px;font-size:.78rem">
     </div>
     <div>
-      <label style="display:block;font-size:.74rem;font-weight:700;margin-bottom:4px">Caption (Blank = Gemini AI Auto-Caption)</label>
-      <input type="text" name="reel_caption" placeholder="Optional — khali chhor dein for AI viral caption" style="width:100%;padding:7px 10px;font-size:.82rem">
+      <label style="display:block;font-size:.74rem;font-weight:700;margin-bottom:4px">Ya Direct MP4 URL (Optional)</label>
+      <input type="url" name="reel_video_url" placeholder="https://.../video.mp4" style="width:100%;padding:7px 10px;font-size:.8rem">
     </div>
     <div>
-      <button type="submit" class="btn p" style="width:100%;padding:8px 12px;font-size:.82rem">➕ Add Reel to Daily Queue</button>
+      <label style="display:block;font-size:.74rem;font-weight:700;margin-bottom:4px">Caption (Blank = Gemini AI Auto)</label>
+      <input type="text" name="reel_caption" placeholder="Khali chhor dein = FB/IG + LinkedIn AI captions" style="width:100%;padding:7px 10px;font-size:.82rem">
+    </div>
+    <div>
+      <button type="submit" class="btn p" style="width:100%;padding:8px 12px;font-size:.82rem">➕ Add Video to Queue</button>
     </div>
   </form>
 
   <div style="font-size:.76rem;color:var(--mut);margin-bottom:10px;padding:8px 10px;border-radius:8px;background:rgba(15,23,42,.04);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
     <span>⏰ <b>Hostinger Daily Cron URL:</b> <code style="user-select:all;color:var(--iris)">https://softnexasolution.com/api/cron_auto_reels.php?key=softnexa_reels_2026</code></span>
-    <span>Queue: <b><?= count($reelsQueue) ?></b> Reels</span>
+    <span>Queue: <b><?= count($reelsQueue) ?></b> Videos</span>
   </div>
 
   <?php if (!empty($reelsQueue)): ?>
@@ -1309,7 +1458,7 @@ $wdLast   = setting('seo_watchdog_last_run', 'Not run yet');
         <tr style="text-align:left;border-bottom:1px solid var(--line);color:var(--mut)">
           <th style="padding:6px">Title</th>
           <th style="padding:6px">Status</th>
-          <th style="padding:6px">FB / IG IDs & Notes</th>
+          <th style="padding:6px">FB / IG / LinkedIn IDs &amp; Notes</th>
           <th style="padding:6px;text-align:right">Actions</th>
         </tr>
       </thead>
@@ -1329,9 +1478,10 @@ $wdLast   = setting('seo_watchdog_last_run', 'Not run yet');
               <span style="background:rgba(110,75,255,.15);color:var(--iris);padding:2px 8px;border-radius:99px;font-weight:700;font-size:.72rem">⏳ Queued</span>
             <?php endif; ?>
           </td>
-          <td style="padding:7px 6px;font-size:.74rem;color:var(--mut);max-width:340px">
+          <td style="padding:7px 6px;font-size:.74rem;color:var(--mut);max-width:360px">
             <?php if (!empty($rq['fb_video_id'])): ?><div>📘 FB: <code><?= e($rq['fb_video_id']) ?></code></div><?php endif; ?>
             <?php if (!empty($rq['ig_media_id'])): ?><div>📸 IG: <code><?= e($rq['ig_media_id']) ?></code></div><?php endif; ?>
+            <?php if (!empty($rq['li_post_id'])): ?><div>💼 LI: <code><?= e($rq['li_post_id']) ?></code></div><?php endif; ?>
             <?php if (!empty($rq['last_error'])): ?><div style="color:#d97706"><?= e($rq['last_error']) ?></div><?php endif; ?>
           </td>
           <td style="padding:7px 6px;text-align:right;white-space:nowrap">

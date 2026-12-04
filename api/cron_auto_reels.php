@@ -1,12 +1,13 @@
 <?php
 /* ============================================================
-   SoftNexa Solutions — Daily Autonomous Reels Engine
-   Publishes 1 queued vertical MP4 Reel per day to BOTH:
+   SoftNexa Solutions — Daily Autonomous Video & Reels Engine
+   Publishes 1 queued short MP4 video (10–20s) per day to ALL 3:
      1) Facebook Page Reels (Meta Video Reels API v21.0)
      2) Instagram Reels (@adnan_promotion via IG Graph API v21.0)
-   With automatic Gemini AI viral caption generation & queue auto-loop.
+     3) LinkedIn Video Feed (Official LinkedIn Videos + Posts REST API)
+   With automatic Gemini AI viral/B2B caption generation & queue auto-loop.
 
-   Hostinger Cron URL (run once daily, e.g. 11:00 AM PKT):
+   Hostinger Cron URL (run once daily, e.g. 12:00 PM PKT):
      https://softnexasolution.com/api/cron_auto_reels.php?key=softnexa_reels_2026
    ============================================================ */
 require_once __DIR__ . '/config.php';
@@ -26,62 +27,118 @@ function init_reels_queue_table() {
             status VARCHAR(30) DEFAULT 'queued',
             fb_video_id VARCHAR(120) DEFAULT '',
             ig_media_id VARCHAR(120) DEFAULT '',
+            li_post_id VARCHAR(160) DEFAULT '',
             last_error TEXT,
             posted_at DATETIME NULL,
             created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
             INDEX (status), INDEX (created_at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+        // Auto-migrate existing tables to add li_post_id column if missing
+        $colChk = db()->query("SHOW COLUMNS FROM social_reels_queue LIKE 'li_post_id'");
+        if (!$colChk || $colChk->rowCount() === 0) {
+            db()->exec("ALTER TABLE social_reels_queue ADD COLUMN li_post_id VARCHAR(160) DEFAULT '' AFTER ig_media_id");
+        }
     } catch (Exception $e) {
         error_log('init_reels_queue_table error: ' . $e->getMessage());
     }
 }
 
-function generate_reel_viral_caption($title) {
+function call_gemini_social_caption($prompt) {
     $geminiKey = trim((string)setting('gemini_api_key', getenv('GEMINI_API_KEY') ?: ''));
-    $prompt = "Write a short, punchy, high-converting Facebook & Instagram Reel caption (max 4-5 lines + 6 relevant hashtags) for SoftNexa Solutions (Karachi, Pakistan — serving Pakistan, UAE, UK & USA).
-Topic of this Reel: {$title}
-Rules:
-- Mix natural, modern English + warm Pakistani business appeal.
-- Mention our 2-3 weeks fast delivery & free 48-hour scope blueprint.
-- Clear Call-to-Action: WhatsApp +92 335 5556290 or explore 54 live demos at https://softnexasolution.com/#/demos
-- Do NOT use markdown ** stars. Plain clean social text with 2-3 emojis only.";
+    if ($geminiKey === '') return '';
 
-    if ($geminiKey !== '') {
-        $models = [
-            trim((string)setting('gemini_working_model', '')),
-            'v1beta/models/gemini-3.8-flash',
-            'v1beta/models/gemini-3.5-flash-lite',
-            'v1beta/models/gemini-3-flash-preview'
-        ];
-        $models = array_values(array_unique(array_filter($models)));
-        foreach ($models as $ep) {
-            $payload = json_encode([
-                'contents' => [['role' => 'user', 'parts' => [['text' => $prompt]]]],
-                'generationConfig' => ['temperature' => 0.78, 'maxOutputTokens' => 900]
-            ]);
-            $ch = curl_init("https://generativelanguage.googleapis.com/{$ep}:generateContent?key=" . urlencode($geminiKey));
-            curl_setopt_array($ch, [
-                CURLOPT_POST           => true,
-                CURLOPT_POSTFIELDS     => $payload,
-                CURLOPT_RETURNTRANSFER => true,
-                CURLOPT_TIMEOUT        => 12,
-                CURLOPT_SSL_VERIFYPEER => false,
-                CURLOPT_HTTPHEADER     => ['Content-Type: application/json']
-            ]);
-            $res = curl_exec($ch);
-            $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-            curl_close($ch);
-            if ($code === 200 && $res) {
-                $j = json_decode($res, true);
-                $txt = trim((string)($j['candidates'][0]['content']['parts'][0]['text'] ?? ''));
-                if ($txt !== '') {
-                    return str_replace('**', '', $txt);
-                }
+    $models = array_values(array_unique(array_filter([
+        trim((string)setting('gemini_working_model', '')),
+        'v1beta/models/gemini-3.5-flash-lite',
+        'v1beta/models/gemini-2.5-flash',
+        'v1beta/models/gemini-2.0-flash'
+    ])));
+
+    foreach ($models as $ep) {
+        $payload = json_encode([
+            'contents'         => [['role' => 'user', 'parts' => [['text' => $prompt]]]],
+            'generationConfig' => ['temperature' => 0.75, 'maxOutputTokens' => 900]
+        ]);
+        $ch = curl_init("https://generativelanguage.googleapis.com/{$ep}:generateContent?key=" . urlencode($geminiKey));
+        curl_setopt_array($ch, [
+            CURLOPT_POST           => true,
+            CURLOPT_POSTFIELDS     => $payload,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT        => 10,
+            CURLOPT_SSL_VERIFYPEER => false,
+            CURLOPT_HTTPHEADER     => ['Content-Type: application/json']
+        ]);
+        $res  = curl_exec($ch);
+        $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+        if ($code === 200 && $res) {
+            $j   = json_decode($res, true);
+            $txt = trim((string)($j['candidates'][0]['content']['parts'][0]['text'] ?? ''));
+            if ($txt !== '') {
+                return str_replace('**', '', $txt);
             }
         }
     }
+    return '';
+}
 
-    return "🚀 {$title} — Built by SoftNexa Solutions!\n\nWant to automate sales, bookings & operations for your business in just 2–3 weeks? Explore our 54 live interactive demos or book a free 48-hour scope blueprint today.\n\n💬 WhatsApp: +92 335 5556290\n🌐 Demos: https://softnexasolution.com/#/demos\n\n#SoftNexa #AIAutomation #WhatsAppBot #WebDevelopment #BusinessGrowth #KarachiTech";
+function generate_reel_viral_caption($title) {
+    $prompt = "Write a short, punchy, high-converting Facebook & Instagram Reel caption (max 4-5 lines + 6 relevant hashtags) for SoftNexa Solutions (Karachi, Pakistan — serving Pakistan, UAE, UK & USA).
+Topic of this 15-second video Reel: {$title}
+Rules:
+- Mix natural, modern English + warm Pakistani business appeal.
+- Mention our 2-3 weeks fast delivery & free 48-hour scope blueprint.
+- Clear Call-to-Action: WhatsApp +92 335 5556290 or explore 54 live demos at https://softnexasolution.com/demos
+- Do NOT use markdown ** stars. Plain clean social text with 2-3 emojis only.";
+
+    $ai = call_gemini_social_caption($prompt);
+    if ($ai !== '') return $ai;
+
+    return "🚀 {$title} — Built by SoftNexa Solutions!\n\nWant to automate sales, bookings & operations for your business in just 2–3 weeks? Explore our 54 live interactive demos or get a free 48-hour scope blueprint today.\n\n💬 WhatsApp: +92 335 5556290\n🌐 Live Demos: https://softnexasolution.com/demos\n\n#SoftNexa #AIAutomation #WhatsAppBot #WebDevelopment #BusinessGrowth #KarachiTech";
+}
+
+function generate_linkedin_video_caption($title) {
+    $prompt = "Write a crisp, high-authority LinkedIn video post (4 to 6 short lines + 5 hashtags) for SoftNexa Solutions (custom software, 24/7 AI WhatsApp agents, ERP & e-commerce engineering partner for Pakistan, UAE, UK & USA).
+Video topic: {$title}
+Rules:
+- Start with a sharp 1-line B2B founder/CEO hook.
+- Share 2-3 concrete business outcomes (faster lead response, automated bookings/orders, 2-3 week milestone delivery).
+- Call-to-Action: Explore 54 live prototypes at https://softnexasolution.com/demos or WhatsApp +92 335 5556290 for a free 48-hour scope blueprint.
+- Plain text ONLY (no ** asterisks, no markdown links). Keep emojis minimal and professional (max 2-3).";
+
+    $ai = call_gemini_social_caption($prompt);
+    if ($ai !== '') return $ai;
+
+    return "Most businesses lose leads simply because nobody replies within 5 minutes.\n\nHere is a quick look at {$title} — engineered by SoftNexa Solutions to automate customer replies, bookings, and operations 24/7.\n\n✅ Delivered in 2–3 weeks under a fixed-price milestone scope\n✅ Free 48-hour architecture blueprint before you commit\n\nExplore 54 live interactive prototypes: https://softnexasolution.com/demos\nDirect WhatsApp: +92 335 5556290\n\n#SoftNexa #AIAutomation #SoftwareEngineering #B2BGrowth #DigitalTransformation";
+}
+
+/**
+ * Escapes LinkedIn Little Text Format reserved characters so /rest/posts never truncates commentary,
+ * while preserving clean #Hashtags at the end or inline.
+ */
+function escape_linkedin_little_text($text) {
+    $text = str_replace(["\r\n", "\r"], "\n", trim((string)$text));
+    // Replace URLs containing /#/demos with clean /demos route so '#' inside URLs never breaks LinkedIn parser
+    $text = str_replace('softnexasolution.com/#/demos', 'softnexasolution.com/demos', $text);
+    $text = str_replace('softnexasolution.com/#/schedule', 'softnexasolution.com/schedule', $text);
+
+    // Temporarily protect valid #Hashtags (e.g. #SoftNexa) with tokens
+    $hashtags = [];
+    $text = preg_replace_callback('/(^|\s)(#[A-Za-z][A-Za-z0-9_]{1,49})\b/u', function ($m) use (&$hashtags) {
+        $idx = count($hashtags);
+        $hashtags[$idx] = $m[2];
+        return $m[1] . '@@LIHASH' . $idx . '@@';
+    }, $text);
+
+    // Escape LinkedIn Little Text reserved characters: \ | { } @ [ ] ( ) < > # * _ ~
+    $text = preg_replace('/([\\\\|\{\}@\[\]\(\)<>#\*_~])/u', '\\\\$1', $text);
+
+    // Restore clean #Hashtags
+    foreach ($hashtags as $idx => $tag) {
+        $text = str_replace('@@LIHASH' . $idx . '@@', $tag, $text);
+    }
+    return $text;
 }
 
 function meta_http_request($url, $method = 'GET', $postFields = null, $extraHeaders = [], $timeout = 45) {
@@ -109,7 +166,345 @@ function meta_http_request($url, $method = 'GET', $postFields = null, $extraHead
     return ['code' => $code, 'body' => $body, 'json' => json_decode((string)$body, true), 'err' => $err];
 }
 
+function linkedin_http_request($url, $method = 'GET', $body = null, $headers = [], $timeout = 60) {
+    $respHeaders = [];
+    $ch = curl_init($url);
+    $opts = [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT        => $timeout,
+        CURLOPT_SSL_VERIFYPEER => false,
+        CURLOPT_SSL_VERIFYHOST => false,
+        CURLOPT_HEADERFUNCTION => function ($curl, $headerLine) use (&$respHeaders) {
+            $len = strlen($headerLine);
+            $parts = explode(':', $headerLine, 2);
+            if (count($parts) === 2) {
+                $respHeaders[strtolower(trim($parts[0]))] = trim($parts[1]);
+            }
+            return $len;
+        }
+    ];
+    if ($method === 'POST') {
+        $opts[CURLOPT_POST] = true;
+        if ($body !== null) $opts[CURLOPT_POSTFIELDS] = $body;
+    } elseif ($method !== 'GET') {
+        $opts[CURLOPT_CUSTOMREQUEST] = $method;
+        if ($body !== null) $opts[CURLOPT_POSTFIELDS] = $body;
+    }
+    if (!empty($headers)) {
+        $opts[CURLOPT_HTTPHEADER] = $headers;
+    }
+    curl_setopt_array($ch, $opts);
+    $rawBody = curl_exec($ch);
+    $code    = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $err     = curl_error($ch);
+    curl_close($ch);
+
+    return [
+        'code'    => $code,
+        'body'    => $rawBody,
+        'json'    => json_decode((string)$rawBody, true),
+        'headers' => $respHeaders,
+        'err'     => $err
+    ];
+}
+
+/**
+ * Resolves LinkedIn Author URN (supports Personal Profile auto-detection OR Company Page ID/URN)
+ */
+function resolve_linkedin_author_urn($accessToken, $targetSetting = '') {
+    $target = trim((string)$targetSetting);
+
+    // 1. Explicit full URN (urn:li:organization:12345 or urn:li:person:abcde)
+    if (preg_match('/^urn:li:(organization|person):[A-Za-z0-9_-]+$/', $target)) {
+        return ['ok' => true, 'urn' => $target, 'label' => $target];
+    }
+
+    // 2. Numeric Company Page ID (e.g. 104829102 -> urn:li:organization:104829102)
+    if ($target !== '' && strtolower($target) !== 'me' && strtolower($target) !== 'personal' && preg_match('/^\d+$/', $target)) {
+        $urn = 'urn:li:organization:' . $target;
+        return ['ok' => true, 'urn' => $urn, 'label' => 'Company Page (' . $target . ')'];
+    }
+
+    // 3. Auto-detect Personal Profile via OpenID /v2/userinfo (preferred) or legacy /v2/me
+    $uRes = linkedin_http_request('https://api.linkedin.com/v2/userinfo', 'GET', null, [
+        'Authorization: Bearer ' . $accessToken
+    ], 15);
+    if ($uRes['code'] === 200 && !empty($uRes['json']['sub'])) {
+        $urn  = 'urn:li:person:' . trim((string)$uRes['json']['sub']);
+        $name = trim((string)($uRes['json']['name'] ?? 'LinkedIn Member'));
+        set_setting('li_resolved_urn', $urn);
+        set_setting('li_profile_name', $name);
+        return ['ok' => true, 'urn' => $urn, 'label' => $name . ' (' . $urn . ')'];
+    }
+
+    $mRes = linkedin_http_request('https://api.linkedin.com/v2/me', 'GET', null, [
+        'Authorization: Bearer ' . $accessToken,
+        'X-Restli-Protocol-Version: 2.0.0'
+    ], 15);
+    if ($mRes['code'] === 200 && !empty($mRes['json']['id'])) {
+        $urn  = 'urn:li:person:' . trim((string)$mRes['json']['id']);
+        $fn   = trim((string)($mRes['json']['localizedFirstName'] ?? ''));
+        $ln   = trim((string)($mRes['json']['localizedLastName'] ?? ''));
+        $name = trim($fn . ' ' . $ln) ?: 'LinkedIn Member';
+        set_setting('li_resolved_urn', $urn);
+        set_setting('li_profile_name', $name);
+        return ['ok' => true, 'urn' => $urn, 'label' => $name . ' (' . $urn . ')'];
+    }
+
+    // Fallback to previously cached URN if token ONLY has w_member_social without openid/profile
+    $cachedUrn = trim((string)setting('li_resolved_urn', ''));
+    if ($cachedUrn !== '') {
+        return ['ok' => true, 'urn' => $cachedUrn, 'label' => $cachedUrn];
+    }
+
+    $apiErr = $uRes['json']['message'] ?? $mRes['json']['message'] ?? ('HTTP ' . $uRes['code']);
+    return [
+        'ok'    => false,
+        'error' => 'Cannot auto-detect LinkedIn Profile ID (' . $apiErr . '). Enable "Sign In with LinkedIn using OpenID Connect" + "Share on LinkedIn" in your LinkedIn App, OR enter your numeric Company Page ID / urn:li:person:ID manually.'
+    ];
+}
+
+function maybe_refresh_linkedin_token() {
+    $token        = trim((string)setting('li_access_token', ''));
+    $refreshToken = trim((string)setting('li_refresh_token', ''));
+    $clientId     = trim((string)setting('li_client_id', ''));
+    $clientSecret = trim((string)setting('li_client_secret', ''));
+    $expiresAt    = (int)setting('li_token_expires_at', '0');
+
+    if ($refreshToken !== '' && $clientId !== '' && $clientSecret !== '' && $expiresAt > 0 && time() > ($expiresAt - 86400)) {
+        $res = linkedin_http_request('https://www.linkedin.com/oauth/v2/accessToken', 'POST', http_build_query([
+            'grant_type'    => 'refresh_token',
+            'refresh_token' => $refreshToken,
+            'client_id'     => $clientId,
+            'client_secret' => $clientSecret
+        ]), ['Content-Type: application/x-www-form-urlencoded'], 20);
+
+        if ($res['code'] === 200 && !empty($res['json']['access_token'])) {
+            $token = trim((string)$res['json']['access_token']);
+            set_setting('li_access_token', $token);
+            if (!empty($res['json']['expires_in'])) {
+                set_setting('li_token_expires_at', (string)(time() + (int)$res['json']['expires_in']));
+            }
+            if (!empty($res['json']['refresh_token'])) {
+                set_setting('li_refresh_token', trim((string)$res['json']['refresh_token']));
+            }
+        }
+    }
+    return $token;
+}
+
+function load_reel_video_bytes($videoUrl) {
+    // Fast local read if hosted in our own /uploads/reels/ folder
+    $urlPath = (string)(parse_url($videoUrl, PHP_URL_PATH) ?? '');
+    if ($urlPath !== '' && strpos($urlPath, '/uploads/reels/') !== false) {
+        $localFile = __DIR__ . '/../uploads/reels/' . basename($urlPath);
+        if (is_file($localFile) && is_readable($localFile)) {
+            $bytes = @file_get_contents($localFile);
+            if (is_string($bytes) && strlen($bytes) > 1024) {
+                return ['ok' => true, 'bytes' => $bytes];
+            }
+        }
+    }
+
+    // Remote download fallback
+    $ch = curl_init($videoUrl);
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_FOLLOWLOCATION => true,
+        CURLOPT_TIMEOUT        => 60,
+        CURLOPT_SSL_VERIFYPEER => false,
+        CURLOPT_SSL_VERIFYHOST => false
+    ]);
+    $bytes = curl_exec($ch);
+    $code  = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $err   = curl_error($ch);
+    curl_close($ch);
+
+    if ($code >= 200 && $code < 300 && is_string($bytes) && strlen($bytes) > 1024) {
+        return ['ok' => true, 'bytes' => $bytes];
+    }
+    return ['ok' => false, 'error' => "Could not read MP4 video bytes (HTTP {$code} {$err})"];
+}
+
+/**
+ * Publishes an MP4 video to LinkedIn (Personal Profile or Company Page) via Official REST Videos + Posts API
+ */
+function publish_video_to_linkedin($videoUrl, $title, $commentary) {
+    $accessToken = maybe_refresh_linkedin_token();
+    if ($accessToken === '') {
+        return ['ok' => false, 'skipped' => true, 'error' => 'LinkedIn token not configured'];
+    }
+
+    $targetCfg = trim((string)setting('li_author_urn', ''));
+    $authorRes = resolve_linkedin_author_urn($accessToken, $targetCfg);
+    if (empty($authorRes['ok'])) {
+        return ['ok' => false, 'error' => 'LI Author: ' . $authorRes['error']];
+    }
+    $authorUrn = $authorRes['urn'];
+
+    // Load binary MP4 bytes
+    $vidData = load_reel_video_bytes($videoUrl);
+    if (empty($vidData['ok'])) {
+        return ['ok' => false, 'error' => 'LI File: ' . $vidData['error']];
+    }
+    $videoBytes = $vidData['bytes'];
+    $fileSize   = strlen($videoBytes);
+
+    // Determine active Linkedin-Version (auto-discovers & caches valid active YYYYMM version)
+    $versions = array_values(array_unique(array_filter([
+        trim((string)setting('li_api_version', '')),
+        '202604', '202601', '202511', '202509', '202506', '202504', '202610'
+    ])));
+
+    $activeVersion = '';
+    $initVal       = null;
+    $lastInitErr   = '';
+
+    foreach ($versions as $ver) {
+        $initPayload = json_encode([
+            'initializeUploadRequest' => [
+                'owner'           => $authorUrn,
+                'fileSizeBytes'   => $fileSize,
+                'uploadCaptions'  => false,
+                'uploadThumbnail' => false
+            ]
+        ]);
+        $initRes = linkedin_http_request('https://api.linkedin.com/rest/videos?action=initializeUpload', 'POST', $initPayload, [
+            'Authorization: Bearer ' . $accessToken,
+            'Linkedin-Version: ' . $ver,
+            'X-Restli-Protocol-Version: 2.0.0',
+            'Content-Type: application/json'
+        ], 25);
+
+        if ($initRes['code'] >= 200 && $initRes['code'] < 300 && !empty($initRes['json']['value']['video'])) {
+            $activeVersion = $ver;
+            $initVal       = $initRes['json']['value'];
+            set_setting('li_api_version', $ver);
+            break;
+        }
+
+        $msg = (string)($initRes['json']['message'] ?? $initRes['body'] ?? ('HTTP ' . $initRes['code']));
+        $lastInitErr = "HTTP {$initRes['code']}: {$msg}";
+        // Only keep trying next version if LinkedIn said version is nonexistent/sunset (426 / version error)
+        if ($initRes['code'] !== 426 && stripos($msg, 'version') === false) {
+            break;
+        }
+    }
+
+    if (!$initVal || $activeVersion === '') {
+        return ['ok' => false, 'error' => 'LI InitUpload: ' . $lastInitErr];
+    }
+
+    $videoUrn     = (string)$initVal['video'];
+    $uploadToken  = (string)($initVal['uploadToken'] ?? '');
+    $instructions = $initVal['uploadInstructions'] ?? [];
+    if (empty($instructions) || !is_array($instructions)) {
+        return ['ok' => false, 'error' => 'LI InitUpload returned empty uploadInstructions'];
+    }
+
+    // Step 2: Upload each binary part via PUT and capture ETag headers
+    $uploadedPartIds = [];
+    foreach ($instructions as $inst) {
+        $upUrl     = (string)($inst['uploadUrl'] ?? '');
+        $firstByte = (int)($inst['firstByte'] ?? 0);
+        $lastByte  = (int)($inst['lastByte'] ?? ($fileSize - 1));
+        $length    = ($lastByte - $firstByte) + 1;
+        if ($upUrl === '' || $length <= 0) {
+            return ['ok' => false, 'error' => 'LI invalid chunk instruction'];
+        }
+        $chunk = substr($videoBytes, $firstByte, $length);
+
+        $putRes = linkedin_http_request($upUrl, 'PUT', $chunk, [
+            'Content-Type: application/octet-stream'
+        ], 90);
+
+        $etag = $putRes['headers']['etag'] ?? '';
+        if ($putRes['code'] < 200 || $putRes['code'] >= 300 || $etag === '') {
+            return ['ok' => false, 'error' => "LI Chunk PUT failed (HTTP {$putRes['code']})" . ($etag === '' ? ' missing ETag' : '')];
+        }
+        $uploadedPartIds[] = $etag;
+    }
+    unset($videoBytes); // Free memory immediately
+
+    // Step 3: Finalize Video Upload
+    $finPayload = json_encode([
+        'finalizeUploadRequest' => [
+            'video'           => $videoUrn,
+            'uploadToken'     => $uploadToken,
+            'uploadedPartIds' => $uploadedPartIds
+        ]
+    ]);
+    $finRes = linkedin_http_request('https://api.linkedin.com/rest/videos?action=finalizeUpload', 'POST', $finPayload, [
+        'Authorization: Bearer ' . $accessToken,
+        'Linkedin-Version: ' . $activeVersion,
+        'X-Restli-Protocol-Version: 2.0.0',
+        'Content-Type: application/json'
+    ], 25);
+
+    if ($finRes['code'] < 200 || $finRes['code'] >= 300) {
+        $fMsg = $finRes['json']['message'] ?? $finRes['body'] ?? ('HTTP ' . $finRes['code']);
+        return ['ok' => false, 'error' => 'LI FinalizeUpload: ' . $fMsg];
+    }
+
+    // Step 4: Poll video status until AVAILABLE (10-20s videos typically finish in 3-12 seconds)
+    $encodedUrn = rawurlencode($videoUrn);
+    for ($i = 0; $i < 10; $i++) {
+        sleep(3);
+        $stRes = linkedin_http_request("https://api.linkedin.com/rest/videos/{$encodedUrn}", 'GET', null, [
+            'Authorization: Bearer ' . $accessToken,
+            'Linkedin-Version: ' . $activeVersion,
+            'X-Restli-Protocol-Version: 2.0.0'
+        ], 15);
+        $vStatus = strtoupper((string)($stRes['json']['status'] ?? ''));
+        if ($vStatus === 'AVAILABLE') {
+            break;
+        }
+        if ($vStatus === 'PROCESSING_FAILED') {
+            return ['ok' => false, 'error' => 'LI Video Processing Failed on LinkedIn servers'];
+        }
+    }
+
+    // Step 5: Publish Post via /rest/posts
+    $safeCommentary = escape_linkedin_little_text($commentary);
+    $cleanTitle     = mb_substr(trim((string)$title) ?: 'SoftNexa Solutions', 0, 180);
+
+    $postPayload = json_encode([
+        'author'       => $authorUrn,
+        'commentary'   => $safeCommentary,
+        'visibility'   => 'PUBLIC',
+        'distribution' => [
+            'feedDistribution'               => 'MAIN_FEED',
+            'targetEntities'                 => [],
+            'thirdPartyDistributionChannels' => []
+        ],
+        'content' => [
+            'media' => [
+                'id'    => $videoUrn,
+                'title' => $cleanTitle
+            ]
+        ],
+        'lifecycleState'            => 'PUBLISHED',
+        'isReshareDisabledByAuthor' => false
+    ], JSON_UNESCAPED_UNICODE);
+
+    $postRes = linkedin_http_request('https://api.linkedin.com/rest/posts', 'POST', $postPayload, [
+        'Authorization: Bearer ' . $accessToken,
+        'Linkedin-Version: ' . $activeVersion,
+        'X-Restli-Protocol-Version: 2.0.0',
+        'Content-Type: application/json'
+    ], 30);
+
+    if ($postRes['code'] >= 200 && $postRes['code'] < 300) {
+        $postUrn = $postRes['headers']['x-restli-id'] ?? ($postRes['json']['id'] ?? $videoUrn);
+        return ['ok' => true, 'post_id' => $postUrn, 'video_urn' => $videoUrn];
+    }
+
+    $pMsg = $postRes['json']['message'] ?? $postRes['body'] ?? ('HTTP ' . $postRes['code']);
+    return ['ok' => false, 'error' => "LI Post Publish (HTTP {$postRes['code']}): {$pMsg}"];
+}
+
 function publish_next_auto_reel($forceManual = false) {
+    @set_time_limit(180);
     init_reels_queue_table();
 
     if (!$forceManual && setting('auto_reels_enabled', '1') !== '1') {
@@ -120,8 +515,14 @@ function publish_next_auto_reel($forceManual = false) {
     $fbPageIdCfg = trim((string)setting('fb_page_id', 'me'));
     if ($fbPageIdCfg === '') $fbPageIdCfg = 'me';
 
-    if ($fbPageToken === '') {
-        return ['ok' => false, 'status' => 'missing_token', 'message' => 'Facebook Page Access Token missing. Save your Never-Expiring Page Token in Key & Social Settings.'];
+    $liAccessToken = trim((string)setting('li_access_token', ''));
+
+    if ($fbPageToken === '' && $liAccessToken === '') {
+        return [
+            'ok'      => false,
+            'status'  => 'missing_token',
+            'message' => 'Facebook Page Token aur LinkedIn Access Token dono khali hain! Pehle "⚙️ Key & Social Settings" mein kam az kam 1 account connect karein.'
+        ];
     }
 
     // 1. Pick oldest queued Reel; if empty & auto-loop is enabled, recycle oldest posted Reel
@@ -134,154 +535,166 @@ function publish_next_auto_reel($forceManual = false) {
         }
     }
     if (!$reel) {
-        return ['ok' => false, 'status' => 'empty_queue', 'message' => 'Reels Queue khali hai! Pehle kam az kam 1 MP4 Reel upload karein.'];
+        return ['ok' => false, 'status' => 'empty_queue', 'message' => 'Video Queue khali hai! Pehle kam az kam 1 MP4 video (10–20s) upload karein.'];
     }
 
-    // 2. Resolve real numeric Page ID, Page Access Token & connected Instagram Business Account ID
-    // Supports BOTH direct Page Access Tokens AND Never-Expiring System User Tokens!
-    $realPageId = '';
-    $igBizId    = trim((string)setting('ig_business_id', ''));
-    $pageToken  = $fbPageToken;
-
-    // First try /me/accounts (works for Never-Expiring System User Tokens!)
-    $accRes = meta_http_request("https://graph.facebook.com/v21.0/me/accounts?fields=id,name,access_token,instagram_business_account{id,username}&access_token=" . urlencode($fbPageToken));
-    if (!empty($accRes['json']['data']) && is_array($accRes['json']['data'])) {
-        $chosen = $accRes['json']['data'][0];
-        foreach ($accRes['json']['data'] as $pg) {
-            if ($fbPageIdCfg !== 'me' && ($pg['id'] ?? '') === $fbPageIdCfg) {
-                $chosen = $pg;
-                break;
-            }
-        }
-        $realPageId = $chosen['id'] ?? '';
-        if (!empty($chosen['access_token'])) $pageToken = $chosen['access_token'];
-        if (!empty($chosen['instagram_business_account']['id'])) $igBizId = $chosen['instagram_business_account']['id'];
-    }
-
-    // Fallback: direct Page Token lookup
-    if ($realPageId === '') {
-        $meRes = meta_http_request("https://graph.facebook.com/v21.0/" . urlencode($fbPageIdCfg) . "?fields=id,name,instagram_business_account{id,username}&access_token=" . urlencode($fbPageToken));
-        $realPageId = $meRes['json']['id'] ?? '';
-        if (!empty($meRes['json']['instagram_business_account']['id'])) {
-            $igBizId = $meRes['json']['instagram_business_account']['id'];
-        }
-    }
-
-    if ($realPageId === '') {
-        $errMsg = 'Token/Page Error: ' . ($accRes['json']['error']['message'] ?? $meRes['json']['error']['message'] ?? 'Cannot resolve Facebook Page');
-        db()->prepare("UPDATE social_reels_queue SET status = 'failed', last_error = ? WHERE id = ?")->execute([$errMsg, $reel['id']]);
-        return ['ok' => false, 'status' => 'token_error', 'message' => $errMsg];
-    }
-    $fbPageToken = $pageToken;
-
-    // 3. Prepare caption (use custom caption or generate fresh Gemini AI caption)
-    $caption = trim((string)($reel['caption'] ?? ''));
-    if ($caption === '') {
-        $caption = generate_reel_viral_caption($reel['title']);
-    }
-    $videoUrl = trim((string)$reel['video_url']);
+    // 2. Prepare captions (custom caption if provided; otherwise tailored AI captions for FB/IG & LinkedIn)
+    $customCaption = trim((string)($reel['caption'] ?? ''));
+    $fbIgCaption   = ($customCaption !== '') ? $customCaption : generate_reel_viral_caption($reel['title']);
+    $liCaption     = ($customCaption !== '') ? $customCaption : generate_linkedin_video_caption($reel['title']);
+    $videoUrl      = trim((string)$reel['video_url']);
 
     $fbVideoId = '';
     $igMediaId = '';
-    $errors = [];
+    $liPostId  = '';
+    $errors    = [];
 
-    // 4. PUBLISH TO FACEBOOK PAGE REELS (3-Phase Meta Video Reels API with /videos fallback)
-    $startRes = meta_http_request("https://graph.facebook.com/v21.0/{$realPageId}/video_reels", 'POST', [
-        'upload_phase' => 'start',
-        'access_token' => $fbPageToken
-    ]);
-    if (!empty($startRes['json']['video_id']) && !empty($startRes['json']['upload_url'])) {
-        $vidId = $startRes['json']['video_id'];
-        $upUrl = $startRes['json']['upload_url'];
-        $upRes = meta_http_request($upUrl, 'POST', '', [
-            'Authorization: OAuth ' . $fbPageToken,
-            'file_url: ' . $videoUrl
-        ], 60);
-        if (!empty($upRes['json']['success'])) {
-            $finRes = meta_http_request("https://graph.facebook.com/v21.0/{$realPageId}/video_reels", 'POST', [
-                'upload_phase' => 'finish',
-                'video_id'     => $vidId,
-                'video_state'  => 'PUBLISHED',
-                'description'  => $caption,
-                'access_token' => $fbPageToken
-            ]);
-            if (!empty($finRes['json']['success']) || !empty($finRes['json']['post_id'])) {
-                $fbVideoId = $vidId;
-            } else {
-                $errors[] = 'FB Reel Finish: ' . ($finRes['json']['error']['message'] ?? 'Unknown error');
-            }
-        } else {
-            $errors[] = 'FB Reel Upload: ' . ($upRes['json']['error']['message'] ?? 'Upload failed');
-        }
-    }
+    // 3. FACEBOOK REELS + INSTAGRAM REELS (when fb_page_token is configured)
+    if ($fbPageToken !== '') {
+        $realPageId = '';
+        $igBizId    = trim((string)setting('ig_business_id', ''));
+        $pageToken  = $fbPageToken;
 
-    // Fallback to standard Page /videos endpoint if Reels 3-phase didn't finish
-    if ($fbVideoId === '') {
-        $fbFallback = meta_http_request("https://graph.facebook.com/v21.0/{$realPageId}/videos", 'POST', [
-            'file_url'     => $videoUrl,
-            'description'  => $caption,
-            'access_token' => $fbPageToken
-        ], [], 60);
-        if (!empty($fbFallback['json']['id'])) {
-            $fbVideoId = $fbFallback['json']['id'];
-            $errors = []; // Cleared because fallback succeeded
-        } else {
-            $errors[] = 'FB Video: ' . ($fbFallback['json']['error']['message'] ?? ($startRes['json']['error']['message'] ?? 'Failed'));
-        }
-    }
-
-    // 5. PUBLISH TO INSTAGRAM REELS (if IG Business Account is connected to this Page)
-    if ($igBizId !== '') {
-        $igCreate = meta_http_request("https://graph.facebook.com/v21.0/{$igBizId}/media", 'POST', [
-            'media_type'    => 'REELS',
-            'video_url'     => $videoUrl,
-            'caption'       => $caption,
-            'share_to_feed' => 'true',
-            'access_token'  => $fbPageToken
-        ]);
-        $creationId = $igCreate['json']['id'] ?? '';
-        if ($creationId !== '') {
-            // Wait for Instagram video processing (up to 36s)
-            $igReady = false;
-            for ($i = 0; $i < 12; $i++) {
-                sleep(3);
-                $stRes = meta_http_request("https://graph.facebook.com/v21.0/{$creationId}?fields=status_code&access_token=" . urlencode($fbPageToken));
-                $stCode = strtoupper((string)($stRes['json']['status_code'] ?? ''));
-                if ($stCode === 'FINISHED') { $igReady = true; break; }
-                if ($stCode === 'ERROR' || $stCode === 'EXPIRED') {
-                    $errors[] = 'IG Processing Status: ' . $stCode;
+        $accRes = meta_http_request("https://graph.facebook.com/v21.0/me/accounts?fields=id,name,access_token,instagram_business_account{id,username}&access_token=" . urlencode($fbPageToken));
+        if (!empty($accRes['json']['data']) && is_array($accRes['json']['data'])) {
+            $chosen = $accRes['json']['data'][0];
+            foreach ($accRes['json']['data'] as $pg) {
+                if ($fbPageIdCfg !== 'me' && ($pg['id'] ?? '') === $fbPageIdCfg) {
+                    $chosen = $pg;
                     break;
                 }
             }
-            if ($igReady) {
-                $igPub = meta_http_request("https://graph.facebook.com/v21.0/{$igBizId}/media_publish", 'POST', [
-                    'creation_id'  => $creationId,
-                    'access_token' => $fbPageToken
-                ]);
-                if (!empty($igPub['json']['id'])) {
-                    $igMediaId = $igPub['json']['id'];
+            $realPageId = $chosen['id'] ?? '';
+            if (!empty($chosen['access_token'])) $pageToken = $chosen['access_token'];
+            if (!empty($chosen['instagram_business_account']['id'])) $igBizId = $chosen['instagram_business_account']['id'];
+        }
+
+        if ($realPageId === '') {
+            $meRes = meta_http_request("https://graph.facebook.com/v21.0/" . urlencode($fbPageIdCfg) . "?fields=id,name,instagram_business_account{id,username}&access_token=" . urlencode($fbPageToken));
+            $realPageId = $meRes['json']['id'] ?? '';
+            if (!empty($meRes['json']['instagram_business_account']['id'])) {
+                $igBizId = $meRes['json']['instagram_business_account']['id'];
+            }
+        }
+
+        if ($realPageId === '') {
+            $errors[] = 'FB Token/Page Error: ' . ($accRes['json']['error']['message'] ?? $meRes['json']['error']['message'] ?? 'Cannot resolve Facebook Page');
+        } else {
+            $fbPageToken = $pageToken;
+
+            // 3A. Publish to Facebook Page Reels (3-phase API with /videos fallback)
+            $startRes = meta_http_request("https://graph.facebook.com/v21.0/{$realPageId}/video_reels", 'POST', [
+                'upload_phase' => 'start',
+                'access_token' => $fbPageToken
+            ]);
+            if (!empty($startRes['json']['video_id']) && !empty($startRes['json']['upload_url'])) {
+                $vidId = $startRes['json']['video_id'];
+                $upUrl = $startRes['json']['upload_url'];
+                $upRes = meta_http_request($upUrl, 'POST', '', [
+                    'Authorization: OAuth ' . $fbPageToken,
+                    'file_url: ' . $videoUrl
+                ], 60);
+                if (!empty($upRes['json']['success'])) {
+                    $finRes = meta_http_request("https://graph.facebook.com/v21.0/{$realPageId}/video_reels", 'POST', [
+                        'upload_phase' => 'finish',
+                        'video_id'     => $vidId,
+                        'video_state'  => 'PUBLISHED',
+                        'description'  => $fbIgCaption,
+                        'access_token' => $fbPageToken
+                    ]);
+                    if (!empty($finRes['json']['success']) || !empty($finRes['json']['post_id'])) {
+                        $fbVideoId = $vidId;
+                    } else {
+                        $errors[] = 'FB Reel Finish: ' . ($finRes['json']['error']['message'] ?? 'Unknown error');
+                    }
                 } else {
-                    $errors[] = 'IG Publish: ' . ($igPub['json']['error']['message'] ?? 'Failed');
+                    $errors[] = 'FB Reel Upload: ' . ($upRes['json']['error']['message'] ?? 'Upload failed');
+                }
+            }
+
+            if ($fbVideoId === '') {
+                $fbFallback = meta_http_request("https://graph.facebook.com/v21.0/{$realPageId}/videos", 'POST', [
+                    'file_url'     => $videoUrl,
+                    'description'  => $fbIgCaption,
+                    'access_token' => $fbPageToken
+                ], [], 60);
+                if (!empty($fbFallback['json']['id'])) {
+                    $fbVideoId = $fbFallback['json']['id'];
+                    // Remove prior FB Reel error since fallback succeeded
+                    $errors = array_values(array_filter($errors, function ($e) { return strpos($e, 'FB Reel') !== 0; }));
+                } else {
+                    $errors[] = 'FB Video: ' . ($fbFallback['json']['error']['message'] ?? ($startRes['json']['error']['message'] ?? 'Failed'));
+                }
+            }
+
+            // 3B. Publish to Instagram Reels (if IG Business Account is linked)
+            if ($igBizId !== '') {
+                $igCreate = meta_http_request("https://graph.facebook.com/v21.0/{$igBizId}/media", 'POST', [
+                    'media_type'    => 'REELS',
+                    'video_url'     => $videoUrl,
+                    'caption'       => $fbIgCaption,
+                    'share_to_feed' => 'true',
+                    'access_token'  => $fbPageToken
+                ]);
+                $creationId = $igCreate['json']['id'] ?? '';
+                if ($creationId !== '') {
+                    $igReady = false;
+                    for ($i = 0; $i < 12; $i++) {
+                        sleep(3);
+                        $stRes  = meta_http_request("https://graph.facebook.com/v21.0/{$creationId}?fields=status_code&access_token=" . urlencode($fbPageToken));
+                        $stCode = strtoupper((string)($stRes['json']['status_code'] ?? ''));
+                        if ($stCode === 'FINISHED') { $igReady = true; break; }
+                        if ($stCode === 'ERROR' || $stCode === 'EXPIRED') {
+                            $errors[] = 'IG Processing Status: ' . $stCode;
+                            break;
+                        }
+                    }
+                    if ($igReady) {
+                        $igPub = meta_http_request("https://graph.facebook.com/v21.0/{$igBizId}/media_publish", 'POST', [
+                            'creation_id'  => $creationId,
+                            'access_token' => $fbPageToken
+                        ]);
+                        if (!empty($igPub['json']['id'])) {
+                            $igMediaId = $igPub['json']['id'];
+                        } else {
+                            $errors[] = 'IG Publish: ' . ($igPub['json']['error']['message'] ?? 'Failed');
+                        }
+                    } else {
+                        $errors[] = 'IG Container still processing (check Instagram in 1 min).';
+                    }
+                } else {
+                    $errors[] = 'IG Create: ' . ($igCreate['json']['error']['message'] ?? 'Check instagram_content_publish permission');
                 }
             } else {
-                $errors[] = 'IG Container still processing (check Instagram in 1 min).';
+                $errors[] = 'IG Not Linked: Connect Instagram Business Account to your Facebook Page.';
             }
-        } else {
-            $errors[] = 'IG Create: ' . ($igCreate['json']['error']['message'] ?? 'Check instagram_content_publish permission');
         }
-    } else {
-        $errors[] = 'IG Not Linked: Connect @adnan_promotion (Professional/Business Account) to SoftNexa Facebook Page to auto-publish IG Reels too.';
     }
 
-    // 6. Save final status in database
-    $succeeded = ($fbVideoId !== '' || $igMediaId !== '');
-    $errText = implode(' | ', $errors);
-    db()->prepare("UPDATE social_reels_queue SET status = ?, fb_video_id = ?, ig_media_id = ?, last_error = ?, posted_at = IF(?, NOW(), posted_at) WHERE id = ?")
-        ->execute([$succeeded ? 'posted' : 'failed', $fbVideoId, $igMediaId, $errText, $succeeded ? 1 : 0, $reel['id']]);
+    // 4. PUBLISH TO LINKEDIN VIDEO FEED (when li_access_token is configured)
+    if ($liAccessToken !== '') {
+        $liRes = publish_video_to_linkedin($videoUrl, $reel['title'], $liCaption);
+        if (!empty($liRes['ok'])) {
+            $liPostId = (string)$liRes['post_id'];
+        } elseif (empty($liRes['skipped'])) {
+            $errors[] = $liRes['error'] ?? 'LinkedIn video publish failed';
+        }
+    }
+
+    // 5. Save final status in database
+    $succeeded = ($fbVideoId !== '' || $igMediaId !== '' || $liPostId !== '');
+    $errText   = implode(' | ', $errors);
+    db()->prepare("UPDATE social_reels_queue SET status = ?, fb_video_id = ?, ig_media_id = ?, li_post_id = ?, last_error = ?, posted_at = IF(?, NOW(), posted_at) WHERE id = ?")
+        ->execute([$succeeded ? 'posted' : 'failed', $fbVideoId, $igMediaId, $liPostId, $errText, $succeeded ? 1 : 0, $reel['id']]);
 
     if ($succeeded) {
         set_setting('auto_reels_last_run', date('Y-m-d H:i:s'));
     }
+
+    $parts = [];
+    if ($fbVideoId !== '') $parts[] = "FB: {$fbVideoId}";
+    if ($igMediaId !== '') $parts[] = "IG: {$igMediaId}";
+    if ($liPostId !== '')  $parts[] = "LinkedIn: {$liPostId}";
 
     return [
         'ok'          => $succeeded,
@@ -289,9 +702,10 @@ function publish_next_auto_reel($forceManual = false) {
         'title'       => $reel['title'],
         'fb_video_id' => $fbVideoId,
         'ig_media_id' => $igMediaId,
+        'li_post_id'  => $liPostId,
         'notes'       => $errText,
         'message'     => $succeeded
-            ? ('🎉 Reel Published!' . ($fbVideoId ? " FB Reel ID: {$fbVideoId}" : '') . ($igMediaId ? " | IG Reel ID: {$igMediaId}" : '') . ($errText ? " (Note: {$errText})" : ''))
+            ? ('🎉 Video Published! [' . implode(' | ', $parts) . ']' . ($errText ? " (Note: {$errText})" : ''))
             : ('⚠️ Publish Failed: ' . $errText)
     ];
 }
