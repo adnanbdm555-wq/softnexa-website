@@ -725,16 +725,21 @@ function publish_next_auto_reel($forceManual = false) {
     ];
 }
 
-// Direct Cron HTTP Execution
+// Direct Cron Execution — supports BOTH Hostinger "PHP" cron (CLI, no web redirect/timeout) and HTTP curl
 if (realpath(__FILE__) === realpath($_SERVER['SCRIPT_FILENAME'] ?? '')) {
-    header('Content-Type: application/json; charset=utf-8');
-    $reqKey = trim((string)($_GET['key'] ?? ''));
-    if ($reqKey !== AUTO_REELS_CRON_KEY) {
-        http_response_code(403);
-        echo json_encode(['ok' => false, 'error' => 'Invalid cron key']);
-        exit;
+    $isCli = (php_sapi_name() === 'cli');
+    if (!$isCli) {
+        header('Content-Type: application/json; charset=utf-8');
+        $reqKey = trim((string)($_GET['key'] ?? ''));
+        if ($reqKey !== AUTO_REELS_CRON_KEY) {
+            http_response_code(403);
+            echo json_encode(['ok' => false, 'error' => 'Invalid cron key']);
+            exit;
+        }
+        $force = (($_GET['force'] ?? '') === '1');
+    } else {
+        $force = in_array('force', array_slice($_SERVER['argv'] ?? [], 1), true);
     }
-    $force = (($_GET['force'] ?? '') === '1');
-    echo json_encode(publish_next_auto_reel($force));
+    echo json_encode(publish_next_auto_reel($force), JSON_UNESCAPED_UNICODE) . "\n";
     exit;
 }
