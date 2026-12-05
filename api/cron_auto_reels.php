@@ -48,24 +48,23 @@ function call_gemini_social_caption($prompt) {
     $geminiKey = trim((string)setting('gemini_api_key', getenv('GEMINI_API_KEY') ?: ''));
     if ($geminiKey === '') return '';
 
-    $models = array_values(array_unique(array_filter([
+    // Try at most 2 fast models with 5s timeout so captions never slow down video publishing
+    $models = array_slice(array_values(array_unique(array_filter([
         trim((string)setting('gemini_working_model', '')),
-        'v1beta/models/gemini-3.5-flash-lite',
-        'v1beta/models/gemini-2.5-flash',
-        'v1beta/models/gemini-2.0-flash'
-    ])));
+        'v1beta/models/gemini-2.5-flash'
+    ]))), 0, 2);
 
     foreach ($models as $ep) {
         $payload = json_encode([
             'contents'         => [['role' => 'user', 'parts' => [['text' => $prompt]]]],
-            'generationConfig' => ['temperature' => 0.75, 'maxOutputTokens' => 900]
+            'generationConfig' => ['temperature' => 0.75, 'maxOutputTokens' => 700]
         ]);
         $ch = curl_init("https://generativelanguage.googleapis.com/{$ep}:generateContent?key=" . urlencode($geminiKey));
         curl_setopt_array($ch, [
             CURLOPT_POST           => true,
             CURLOPT_POSTFIELDS     => $payload,
             CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_TIMEOUT        => 10,
+            CURLOPT_TIMEOUT        => 5,
             CURLOPT_SSL_VERIFYPEER => false,
             CURLOPT_HTTPHEADER     => ['Content-Type: application/json']
         ]);
@@ -472,15 +471,15 @@ function publish_video_to_linkedin($videoUrl, $title, $commentary) {
         return ['ok' => false, 'error' => 'LI FinalizeUpload: ' . $fMsg];
     }
 
-    // Step 4: Poll video status until AVAILABLE (10-20s videos typically finish in 3-12 seconds)
+    // Step 4: Fast poll video status until AVAILABLE (max 5 checks x 2s = 10s so browser never 504s!)
     $encodedUrn = rawurlencode($videoUrn);
-    for ($i = 0; $i < 10; $i++) {
-        sleep(3);
+    for ($i = 0; $i < 5; $i++) {
+        sleep(2);
         $stRes = linkedin_http_request("https://api.linkedin.com/rest/videos/{$encodedUrn}", 'GET', null, [
             'Authorization: Bearer ' . $accessToken,
             'Linkedin-Version: ' . $activeVersion,
             'X-Restli-Protocol-Version: 2.0.0'
-        ], 15);
+        ], 10);
         $vStatus = strtoupper((string)($stRes['json']['status'] ?? ''));
         if ($vStatus === 'AVAILABLE') {
             break;
@@ -518,7 +517,7 @@ function publish_video_to_linkedin($videoUrl, $title, $commentary) {
         'Linkedin-Version: ' . $activeVersion,
         'X-Restli-Protocol-Version: 2.0.0',
         'Content-Type: application/json'
-    ], 30);
+    ], 20);
 
     if ($postRes['code'] >= 200 && $postRes['code'] < 300) {
         $postUrn = $postRes['headers']['x-restli-id'] ?? ($postRes['json']['id'] ?? $videoUrn);
@@ -530,6 +529,7 @@ function publish_video_to_linkedin($videoUrl, $title, $commentary) {
 }
 
 function publish_next_auto_reel($forceManual = false) {
+    @ignore_user_abort(true);
     @set_time_limit(180);
     init_reels_queue_table();
 
@@ -564,24 +564,25 @@ function publish_next_auto_reel($forceManual = false) {
         return ['ok' => false, 'status' => 'empty_queue', 'message' => 'Video Queue khali hai! Pehle kam az kam 1 MP4 video (10–20s) upload karein.'];
     }
 
-    // 2. Prepare captions (custom caption if provided; otherwise tailored AI captions for FB/IG & LinkedIn)
+    // 2. Prepare captions (fast 5s cap; falls back to high-converting built-in copy if Gemini is slow)
     $customCaption = trim((string)($reel['caption'] ?? ''));
     $fbIgCaption   = ($customCaption !== '') ? $customCaption : generate_reel_viral_caption($reel['title']);
     $liCaption     = ($customCaption !== '') ? $customCaption : generate_linkedin_video_caption($reel['title']);
     $videoUrl      = trim((string)$reel['video_url']);
+    $localVidPath  = find_local_reel_file($videoUrl);
 
-    $fbVideoId = '';
-    $igMediaId = '';
-    $liPostId  = '';
-    $errors    = [];
+    $fbVideoId    = '';
+    $igMediaId    = '';
+    $liPostId     = '';
+    $errors       = [];
+    $igCreationId = '';
+    $igBizId      = trim((string)setting('ig_business_id', ''));
+    $realPageId   = '';
 
-    // 3. FACEBOOK REELS + INSTAGRAM REELS (when fb_page_token is configured)
+    // 3. RESOLVE FACEBOOK + START INSTAGRAM CONTAINER FIRST (so IG transcodes in background while FB & LinkedIn upload!)
     if ($fbPageToken !== '') {
-        $realPageId = '';
-        $igBizId    = trim((string)setting('ig_business_id', ''));
-        $pageToken  = $fbPageToken;
-
-        $accRes = meta_http_request("https://graph.facebook.com/v21.0/me/accounts?fields=id,name,access_token,instagram_business_account{id,username}&access_token=" . urlencode($fbPageToken));
+        $pageToken = $fbPageToken;
+        $accRes = meta_http_request("https://graph.facebook.com/v21.0/me/accounts?fields=id,name,access_token,instagram_business_account{id,username}&access_token=" . urlencode($fbPageToken), 'GET', null, [], 12);
         if (!empty($accRes['json']['data']) && is_array($accRes['json']['data'])) {
             $chosen = $accRes['json']['data'][0];
             foreach ($accRes['json']['data'] as $pg) {
@@ -596,7 +597,7 @@ function publish_next_auto_reel($forceManual = false) {
         }
 
         if ($realPageId === '') {
-            $meRes = meta_http_request("https://graph.facebook.com/v21.0/" . urlencode($fbPageIdCfg) . "?fields=id,name,instagram_business_account{id,username}&access_token=" . urlencode($fbPageToken));
+            $meRes = meta_http_request("https://graph.facebook.com/v21.0/" . urlencode($fbPageIdCfg) . "?fields=id,name,instagram_business_account{id,username}&access_token=" . urlencode($fbPageToken), 'GET', null, [], 12);
             $realPageId = $meRes['json']['id'] ?? '';
             if (!empty($meRes['json']['instagram_business_account']['id'])) {
                 $igBizId = $meRes['json']['instagram_business_account']['id'];
@@ -608,82 +609,7 @@ function publish_next_auto_reel($forceManual = false) {
         } else {
             $fbPageToken = $pageToken;
 
-            // 3A. Publish to Facebook Page Reels (direct binary upload if local file exists, else file_url)
-            $localVidPath = find_local_reel_file($videoUrl);
-            $startRes = meta_http_request("https://graph.facebook.com/v21.0/{$realPageId}/video_reels", 'POST', [
-                'upload_phase' => 'start',
-                'access_token' => $fbPageToken
-            ]);
-            if (!empty($startRes['json']['video_id']) && !empty($startRes['json']['upload_url'])) {
-                $vidId = $startRes['json']['video_id'];
-                $upUrl = $startRes['json']['upload_url'];
-                if ($localVidPath !== '') {
-                    $rawBytes = @file_get_contents($localVidPath);
-                    $upRes = meta_http_request($upUrl, 'POST', $rawBytes, [
-                        'Authorization: OAuth ' . $fbPageToken,
-                        'offset: 0',
-                        'file_size: ' . strlen((string)$rawBytes)
-                    ], 90);
-                    unset($rawBytes);
-                } else {
-                    $upRes = meta_http_request($upUrl, 'POST', '', [
-                        'Authorization: OAuth ' . $fbPageToken,
-                        'file_url: ' . $videoUrl
-                    ], 60);
-                }
-                if (!empty($upRes['json']['success'])) {
-                    $finRes = meta_http_request("https://graph.facebook.com/v21.0/{$realPageId}/video_reels", 'POST', [
-                        'upload_phase' => 'finish',
-                        'video_id'     => $vidId,
-                        'video_state'  => 'PUBLISHED',
-                        'description'  => $fbIgCaption,
-                        'access_token' => $fbPageToken
-                    ]);
-                    if (!empty($finRes['json']['success']) || !empty($finRes['json']['post_id'])) {
-                        $fbVideoId = $vidId;
-                    } else {
-                        $errors[] = 'FB Reel Finish: ' . ($finRes['json']['error']['message'] ?? 'Unknown error');
-                    }
-                } else {
-                    $errors[] = 'FB Reel Upload: ' . ($upRes['json']['error']['message'] ?? 'Upload failed');
-                }
-            }
-
-            // Fallback to standard Page /videos endpoint (supports 1:1 square MP4 via direct CURLFile upload!)
-            if ($fbVideoId === '') {
-                if ($localVidPath !== '' && class_exists('CURLFile')) {
-                    $chFb = curl_init("https://graph-video.facebook.com/v21.0/{$realPageId}/videos");
-                    curl_setopt_array($chFb, [
-                        CURLOPT_POST           => true,
-                        CURLOPT_RETURNTRANSFER => true,
-                        CURLOPT_TIMEOUT        => 90,
-                        CURLOPT_SSL_VERIFYPEER => false,
-                        CURLOPT_POSTFIELDS     => [
-                            'source'       => new CURLFile($localVidPath, 'video/mp4', basename($localVidPath)),
-                            'description'  => $fbIgCaption,
-                            'access_token' => $fbPageToken
-                        ]
-                    ]);
-                    $fbRaw  = curl_exec($chFb);
-                    curl_close($chFb);
-                    $fbFallback = ['json' => json_decode((string)$fbRaw, true)];
-                } else {
-                    $fbFallback = meta_http_request("https://graph.facebook.com/v21.0/{$realPageId}/videos", 'POST', [
-                        'file_url'     => $videoUrl,
-                        'description'  => $fbIgCaption,
-                        'access_token' => $fbPageToken
-                    ], [], 60);
-                }
-                if (!empty($fbFallback['json']['id'])) {
-                    $fbVideoId = $fbFallback['json']['id'];
-                    // Remove prior FB Reel error since fallback succeeded
-                    $errors = array_values(array_filter($errors, function ($e) { return strpos($e, 'FB Reel') !== 0; }));
-                } else {
-                    $errors[] = 'FB Video: ' . ($fbFallback['json']['error']['message'] ?? ($startRes['json']['error']['message'] ?? 'Failed'));
-                }
-            }
-
-            // 3B. Publish to Instagram Reels (if IG Business Account is linked)
+            // 3A. Start Instagram Reel container NOW (1s) so Meta transcodes it in parallel!
             if ($igBizId !== '') {
                 $igCreate = meta_http_request("https://graph.facebook.com/v21.0/{$igBizId}/media", 'POST', [
                     'media_type'    => 'REELS',
@@ -691,43 +617,48 @@ function publish_next_auto_reel($forceManual = false) {
                     'caption'       => $fbIgCaption,
                     'share_to_feed' => 'true',
                     'access_token'  => $fbPageToken
-                ]);
-                $creationId = $igCreate['json']['id'] ?? '';
-                if ($creationId !== '') {
-                    $igReady = false;
-                    for ($i = 0; $i < 12; $i++) {
-                        sleep(3);
-                        $stRes  = meta_http_request("https://graph.facebook.com/v21.0/{$creationId}?fields=status_code&access_token=" . urlencode($fbPageToken));
-                        $stCode = strtoupper((string)($stRes['json']['status_code'] ?? ''));
-                        if ($stCode === 'FINISHED') { $igReady = true; break; }
-                        if ($stCode === 'ERROR' || $stCode === 'EXPIRED') {
-                            $errors[] = 'IG Processing Status: ' . $stCode;
-                            break;
-                        }
-                    }
-                    if ($igReady) {
-                        $igPub = meta_http_request("https://graph.facebook.com/v21.0/{$igBizId}/media_publish", 'POST', [
-                            'creation_id'  => $creationId,
-                            'access_token' => $fbPageToken
-                        ]);
-                        if (!empty($igPub['json']['id'])) {
-                            $igMediaId = $igPub['json']['id'];
-                        } else {
-                            $errors[] = 'IG Publish: ' . ($igPub['json']['error']['message'] ?? 'Failed');
-                        }
-                    } else {
-                        $errors[] = 'IG Container still processing (check Instagram in 1 min).';
-                    }
-                } else {
+                ], [], 15);
+                $igCreationId = (string)($igCreate['json']['id'] ?? '');
+                if ($igCreationId === '') {
                     $errors[] = 'IG Create: ' . ($igCreate['json']['error']['message'] ?? 'Check instagram_content_publish permission');
                 }
             } else {
                 $errors[] = 'IG Not Linked: Connect Instagram Business Account to your Facebook Page.';
             }
+
+            // 3B. Publish Facebook Page Video directly via CURLFile (fast 3-5s; works for BOTH 1:1 square & 9:16 vertical!)
+            if ($localVidPath !== '' && class_exists('CURLFile')) {
+                $chFb = curl_init("https://graph-video.facebook.com/v21.0/{$realPageId}/videos");
+                curl_setopt_array($chFb, [
+                    CURLOPT_POST           => true,
+                    CURLOPT_RETURNTRANSFER => true,
+                    CURLOPT_TIMEOUT        => 35,
+                    CURLOPT_SSL_VERIFYPEER => false,
+                    CURLOPT_POSTFIELDS     => [
+                        'source'       => new CURLFile($localVidPath, 'video/mp4', basename($localVidPath)),
+                        'description'  => $fbIgCaption,
+                        'access_token' => $fbPageToken
+                    ]
+                ]);
+                $fbRaw = curl_exec($chFb);
+                curl_close($chFb);
+                $fbRes = ['json' => json_decode((string)$fbRaw, true)];
+            } else {
+                $fbRes = meta_http_request("https://graph.facebook.com/v21.0/{$realPageId}/videos", 'POST', [
+                    'file_url'     => $videoUrl,
+                    'description'  => $fbIgCaption,
+                    'access_token' => $fbPageToken
+                ], [], 30);
+            }
+            if (!empty($fbRes['json']['id'])) {
+                $fbVideoId = (string)$fbRes['json']['id'];
+            } else {
+                $errors[] = 'FB Video: ' . ($fbRes['json']['error']['message'] ?? 'Upload failed');
+            }
         }
     }
 
-    // 4. PUBLISH TO LINKEDIN VIDEO FEED (when li_access_token is configured)
+    // 4. PUBLISH TO LINKEDIN VIDEO FEED (runs while Instagram is still transcoding!)
     if ($liAccessToken !== '') {
         $liRes = publish_video_to_linkedin($videoUrl, $reel['title'], $liCaption);
         if (!empty($liRes['ok'])) {
@@ -737,7 +668,35 @@ function publish_next_auto_reel($forceManual = false) {
         }
     }
 
-    // 5. Save final status in database (force fresh MySQL connection after long video upload & polling!)
+    // 5. FINISH INSTAGRAM REEL PUBLISH (container has already been transcoding during FB + LinkedIn!)
+    if ($igCreationId !== '' && $igBizId !== '' && $fbPageToken !== '') {
+        $igReady = false;
+        for ($i = 0; $i < 6; $i++) {
+            $stRes  = meta_http_request("https://graph.facebook.com/v21.0/{$igCreationId}?fields=status_code&access_token=" . urlencode($fbPageToken), 'GET', null, [], 10);
+            $stCode = strtoupper((string)($stRes['json']['status_code'] ?? ''));
+            if ($stCode === 'FINISHED') { $igReady = true; break; }
+            if ($stCode === 'ERROR' || $stCode === 'EXPIRED') {
+                $errors[] = 'IG Processing Status: ' . $stCode;
+                break;
+            }
+            sleep(2);
+        }
+        if ($igReady) {
+            $igPub = meta_http_request("https://graph.facebook.com/v21.0/{$igBizId}/media_publish", 'POST', [
+                'creation_id'  => $igCreationId,
+                'access_token' => $fbPageToken
+            ], [], 15);
+            if (!empty($igPub['json']['id'])) {
+                $igMediaId = (string)$igPub['json']['id'];
+            } else {
+                $errors[] = 'IG Publish: ' . ($igPub['json']['error']['message'] ?? 'Failed');
+            }
+        } else {
+            $errors[] = 'IG Container still processing on Meta servers (retry in 1 min).';
+        }
+    }
+
+    // 6. Save final status in database (force fresh MySQL connection!)
     $succeeded = ($fbVideoId !== '' || $igMediaId !== '' || $liPostId !== '');
     $errText   = implode(' | ', $errors);
     db(true)->prepare("UPDATE social_reels_queue SET status = ?, fb_video_id = ?, ig_media_id = ?, li_post_id = ?, last_error = ?, posted_at = IF(?, NOW(), posted_at) WHERE id = ?")
