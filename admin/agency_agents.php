@@ -233,6 +233,75 @@ $runNotice = '';
 $runError = '';
 $historyList = [];
 
+// LinkedIn AI Reply Drafter state
+$liReplyIn    = '';
+$liReplyCtx   = '';
+$liReplyGoal  = 'auto';
+$liReplyDraft = '';
+
+function draft_linkedin_ai_reply($clientMsg, $context, $goal) {
+    $goals = [
+        'auto'     => 'Read the conversation stage and choose the best next step (qualify, answer, handle objection, or book a call).',
+        'qualify'  => 'Ask 1-2 sharp qualifying questions about their business, current problem, and timeline.',
+        'call'     => 'Move them to a quick 15-minute discovery call (WhatsApp/Call +92 333 2321200 or https://softnexasolution.com/schedule).',
+        'price'    => 'They asked about price: explain we work on fixed-price milestones, offer the free 48-hour scope blueprint, and ask 2 scoping questions instead of quoting a number.',
+        'followup' => 'They went quiet: write a short, non-pushy follow-up that adds value and re-opens the conversation.',
+        'objection'=> 'Handle their objection (price, timing, trust, already have a vendor) calmly with proof points, then propose a low-risk next step.'
+    ];
+    $goalText = $goals[$goal] ?? $goals['auto'];
+
+    $prompt = "You are the senior business consultant of SoftNexa Solutions (Karachi, Pakistan — serving Pakistan, UAE, UK & USA). You reply to prospects in LinkedIn direct messages and your job is to move the deal forward.
+SoftNexa offers: custom software, web apps & websites, e-commerce stores, mobile apps, ERP/CRM/POS, 24/7 AI WhatsApp sales & booking agents, AI automation, and digital marketing. Delivery in 2-3 weeks, fixed-price milestones, free 48-hour scope blueprint, 54 live demos at https://softnexasolution.com/demos.
+
+Prospect's LinkedIn message (may include earlier chat):
+\"\"\"" . $clientMsg . "\"\"\"
+" . ($context !== '' ? "Extra context about the prospect: {$context}
+" : '') . "
+Goal for this reply: {$goalText}
+
+Rules:
+- Reply in the SAME language the prospect used (English, or Roman Urdu if they wrote Roman Urdu).
+- Sound like a real human founder-to-founder message on LinkedIn: warm, confident, concise (40-90 words), no hype.
+- Plain text only. No markdown, no ** stars, no hashtags, max 1 emoji.
+- Never invent fake case studies or prices.
+- End with ONE clear question or next step.
+- Sign off simply as: SoftNexa Team
+Return ONLY the reply text.";
+
+    $geminiKey = trim((string)setting('gemini_api_key', getenv('GEMINI_API_KEY') ?: ''));
+    if ($geminiKey !== '') {
+        $models = array_values(array_unique(array_filter([
+            trim((string)setting('gemini_working_model', '')),
+            'v1beta/models/gemini-2.5-flash',
+            'v1beta/models/gemini-2.0-flash'
+        ])));
+        foreach ($models as $ep) {
+            $ch = curl_init("https://generativelanguage.googleapis.com/{$ep}:generateContent?key=" . urlencode($geminiKey));
+            curl_setopt_array($ch, [
+                CURLOPT_POST           => true,
+                CURLOPT_POSTFIELDS     => json_encode([
+                    'contents'         => [['role' => 'user', 'parts' => [['text' => $prompt]]]],
+                    'generationConfig' => ['temperature' => 0.6, 'maxOutputTokens' => 1200]
+                ]),
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_TIMEOUT        => 15,
+                CURLOPT_SSL_VERIFYPEER => false,
+                CURLOPT_HTTPHEADER     => ['Content-Type: application/json']
+            ]);
+            $res  = curl_exec($ch);
+            $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            curl_close($ch);
+            if ($code === 200 && $res) {
+                $j   = json_decode($res, true);
+                $txt = trim((string)($j['candidates'][0]['content']['parts'][0]['text'] ?? ''));
+                if ($txt !== '') return str_replace('**', '', $txt);
+            }
+        }
+    }
+
+    return "Thanks for reaching out! It would be great to understand your business a bit better. What does your company do, and what is the main challenge you want to solve right now (more leads, faster customer replies, or automating operations)?\n\nOnce I know that, I can share a free 48-hour scope blueprint or a quick 15-minute walkthrough of a relevant live demo.\n\nSoftNexa Team";
+}
+
 // Handle LinkedIn 1-Click OAuth Callback (?li_oauth=callback&code=...)
 if (($_GET['li_oauth'] ?? '') === 'callback') {
     $oauthState = (string)($_GET['state'] ?? '');
@@ -809,6 +878,15 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && csrf_ok()) {
             ]);
             header('Location: ' . $authUrl);
             exit;
+        }
+    } elseif ($action === 'draft_linkedin_reply') {
+        $liReplyIn   = trim((string)($_POST['li_client_msg'] ?? ''));
+        $liReplyCtx  = trim((string)($_POST['li_context'] ?? ''));
+        $liReplyGoal = trim((string)($_POST['li_goal'] ?? 'auto'));
+        if ($liReplyIn === '') {
+            $runError = 'Pehle client ka LinkedIn message paste karein.';
+        } else {
+            $liReplyDraft = draft_linkedin_ai_reply(mb_substr($liReplyIn, 0, 4000), mb_substr($liReplyCtx, 0, 500), $liReplyGoal);
         }
     } elseif ($action === 'save_reels_settings') {
         set_setting('auto_reels_enabled', isset($_POST['auto_reels_enabled']) ? '1' : '0');
@@ -1522,6 +1600,44 @@ $wdLast   = setting('seo_watchdog_last_run', 'Not run yet');
       </tbody>
     </table>
   </div>
+  <?php endif; ?>
+</div>
+
+<!-- LINKEDIN AI REPLY DRAFTER (Copy-paste deal closer for LinkedIn DMs) -->
+<div id="li-reply-card" class="card" style="margin-bottom:20px;border:1.5px solid rgba(10,102,194,.35);background:linear-gradient(135deg,rgba(10,102,194,.05) 0%,rgba(255,255,255,0) 100%)">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px">
+    <div>
+      <h2 style="margin:0;font-size:1.08rem;display:flex;align-items:center;gap:8px">
+        <span>💼</span> <span>LinkedIn AI Reply Drafter (Deal Closer)</span>
+      </h2>
+      <span style="font-size:.8rem;color:var(--mut)">Client ka LinkedIn message yahan paste karein — AI foran deal-closing reply likh dega. Aap usay copy kar ke LinkedIn par khud bhej dein (account 100% safe).</span>
+    </div>
+    <a href="https://www.linkedin.com/messaging/" target="_blank" rel="noopener" class="btn sm" style="background:#0A66C2;color:#fff;border:0;padding:6px 12px;font-weight:700;text-decoration:none">Open LinkedIn Messages ↗</a>
+  </div>
+  <form method="post" action="#li-reply-card" style="display:grid;gap:10px">
+    <input type="hidden" name="csrf" value="<?= e(csrf()) ?>">
+    <input type="hidden" name="action" value="draft_linkedin_reply">
+    <textarea name="li_client_msg" rows="4" required placeholder="Client ka LinkedIn message (ya poori chat) yahan paste karein..." style="width:100%;padding:9px 12px;font-size:.85rem"><?= e($liReplyIn) ?></textarea>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+      <input type="text" name="li_context" value="<?= e($liReplyCtx) ?>" placeholder="Optional: client kaun hai? (e.g. CEO of a Dubai real estate firm)" style="flex:1;min-width:240px;padding:8px 12px;font-size:.82rem">
+      <select name="li_goal" style="padding:8px 10px;font-size:.82rem">
+        <?php
+        $liGoalOpts = ['auto' => '🎯 Auto (best next step)', 'qualify' => '❓ Qualify the lead', 'call' => '📞 Book a call', 'price' => '💰 Price question', 'objection' => '🛡️ Handle objection', 'followup' => '🔁 Follow-up (no reply)'];
+        foreach ($liGoalOpts as $gk => $gl): ?>
+          <option value="<?= e($gk) ?>" <?= $liReplyGoal === $gk ? 'selected' : '' ?>><?= e($gl) ?></option>
+        <?php endforeach; ?>
+      </select>
+      <button type="submit" class="btn" style="background:#0A66C2;color:#fff;border:0;padding:8px 16px;font-weight:700">✨ Draft Reply</button>
+    </div>
+  </form>
+  <?php if ($liReplyDraft !== ''): ?>
+    <div style="margin-top:12px;padding:12px 14px;border-radius:10px;background:#fff;border:1px solid rgba(10,102,194,.3)">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+        <b style="font-size:.82rem;color:#0A66C2">✅ Ready-to-send LinkedIn reply</b>
+        <button type="button" class="btn sm" style="padding:4px 10px;font-size:.76rem" onclick="navigator.clipboard.writeText(document.getElementById('li-reply-out').innerText).then(()=>{this.textContent='Copied ✓';setTimeout(()=>this.textContent='📋 Copy',2000)})">📋 Copy</button>
+      </div>
+      <div id="li-reply-out" style="white-space:pre-wrap;font-size:.86rem;line-height:1.55;color:var(--ink)"><?= e($liReplyDraft) ?></div>
+    </div>
   <?php endif; ?>
 </div>
 

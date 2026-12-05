@@ -568,6 +568,11 @@ function publish_next_auto_reel($forceManual = false) {
     $customCaption = trim((string)($reel['caption'] ?? ''));
     $fbIgCaption   = ($customCaption !== '') ? $customCaption : generate_reel_viral_caption($reel['title']);
     $liCaption     = ($customCaption !== '') ? $customCaption : generate_linkedin_video_caption($reel['title']);
+    // Always add a LinkedIn-tagged WhatsApp link so LinkedIn viewers land in our WhatsApp AI Agent
+    $liWaLink = 'https://wa.me/923355556290?text=Hi%20SoftNexa%2C%20I%20saw%20your%20LinkedIn%20post';
+    if (stripos($liCaption, 'wa.me/') === false) {
+        $liCaption = rtrim($liCaption) . "\n\n💬 Chat with our AI consultant on WhatsApp: " . $liWaLink;
+    }
     $videoUrl      = trim((string)$reel['video_url']);
     $localVidPath  = find_local_reel_file($videoUrl);
 

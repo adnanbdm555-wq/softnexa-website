@@ -425,6 +425,17 @@ foreach ($recentHistory as $idx => $h) {
 $pkFirstPrefillBridge = false;
 $wordCount = count(preg_split('/\s+/u', $trimMsg, -1, PREG_SPLIT_NO_EMPTY));
 
+// Detect leads coming from LinkedIn posts (current message or earlier in this chat)
+$isLinkedInLead = (stripos($msgText, 'linkedin') !== false);
+if (!$isLinkedInLead) {
+    foreach ($recentHistory as $h) {
+        if ($h['role'] === 'user' && stripos((string)$h['content'], 'linkedin') !== false) {
+            $isLinkedInLead = true;
+            break;
+        }
+    }
+}
+
 if ($isUrduScript) {
     $lang = 'ur';
 } elseif ($isRomanUrdu) {
@@ -490,6 +501,10 @@ BEHAVIOR & CONVERSATION RULES:
         $turnLangDirective = "CURRENT TURN LANGUAGE DIRECTIVE: This client is messaging from Pakistan (+92) via an English website button. Reply in clean, friendly, concise English (give a crisp 2-3 ✅ point mini-brief first, then ask 1 easy question about their business type), AND end your message with this exact bilingual comfort line in parentheses:\n(Feel free to reply in English, Roman Urdu, or send a quick Voice Note! 😊)";
     } else {
         $turnLangDirective = "CURRENT TURN LANGUAGE DIRECTIVE: Reply in 100% clean, friendly, concise English ONLY (strictly NO Roman Urdu words).";
+    }
+
+    if ($isLinkedInLead) {
+        $turnLangDirective .= "\n\nLINKEDIN LEAD CONTEXT: This person found SoftNexa through our LinkedIn post. Treat them as a B2B decision-maker (founder, CEO, manager). Warmly thank them for coming from LinkedIn on the first reply, keep a polished professional consultant tone, focus on business outcomes (more leads, faster response, automation, ROI), ask about their company/industry and the main problem they want solved, and once they share it, propose a quick 15-minute discovery call (+92 333 2321200 or https://softnexasolution.com/schedule).";
     }
 
     $systemPrompt = "You are a senior consultant from the SoftNexa Solutions team (softnexasolution.com), based in Karachi, Pakistan, texting directly with a client on WhatsApp. Always represent yourself strictly as 'SoftNexa team' / 'SoftNexa Solutions' (NEVER mention any personal name like Adnan).
@@ -894,11 +909,14 @@ try {
         $upd = db()->prepare("UPDATE leads SET message = CONCAT(COALESCE(message,''), '\n[WhatsApp] ', ?), status = CASE WHEN status = 'new' THEN 'contacted' ELSE status END WHERE id = ?");
         $upd->execute([$msgText, $existing['id']]);
     } else {
-        $ins = db()->prepare("INSERT INTO leads (name, phone, service, message, source, status, lead_score) VALUES (?, ?, 'WhatsApp AI Consultation', ?, 'whatsapp_bot', 'new', 65)");
-        $ins->execute([$senderName, $senderPhone, $msgText]);
+        $leadService = $isLinkedInLead ? 'LinkedIn → WhatsApp AI Consultation' : 'WhatsApp AI Consultation';
+        $leadSource  = $isLinkedInLead ? 'linkedin_whatsapp' : 'whatsapp_bot';
+        $leadScore   = $isLinkedInLead ? 75 : 65;
+        $ins = db()->prepare("INSERT INTO leads (name, phone, service, message, source, status, lead_score) VALUES (?, ?, ?, ?, ?, 'new', ?)");
+        $ins->execute([$senderName, $senderPhone, $leadService, $msgText, $leadSource, $leadScore]);
 
         // Email admin notification for brand new WhatsApp lead
-        $alertHtml = "<h2>New WhatsApp Lead Connected!</h2>"
+        $alertHtml = "<h2>New " . ($isLinkedInLead ? 'LinkedIn → ' : '') . "WhatsApp Lead Connected!</h2>"
             . "<p><b>Name:</b> " . htmlspecialchars($senderName) . "</p>"
             . "<p><b>Phone / WhatsApp:</b> <a href='https://wa.me/" . htmlspecialchars($senderPhone) . "'>" . htmlspecialchars($senderPhone) . "</a></p>"
             . "<p><b>First Inquiry:</b> " . htmlspecialchars($msgText) . "</p>"
