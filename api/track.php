@@ -33,4 +33,13 @@ try {
         ->execute([$sid, $type, $path, $label, $meta]);
 } catch (Exception $e) { json_out(['ok' => false]); }
 
+// Zero-latency background auto-scheduler check for 12:00 PM & 6:00 PM PKT social posts
+if ($type === 'pageview') {
+    try {
+        if (!defined('SOFTNEXA_REELS_INCLUDED')) define('SOFTNEXA_REELS_INCLUDED', true);
+        require_once __DIR__ . '/cron_auto_reels.php';
+        maybe_trigger_due_auto_reel_async();
+    } catch (Exception $e) {}
+}
+
 json_out(['ok' => true]);

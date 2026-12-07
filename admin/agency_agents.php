@@ -893,7 +893,11 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && csrf_ok()) {
     } elseif ($action === 'save_reels_settings') {
         set_setting('auto_reels_enabled', isset($_POST['auto_reels_enabled']) ? '1' : '0');
         set_setting('auto_reels_loop', isset($_POST['auto_reels_loop']) ? '1' : '0');
-        $runNotice = '🎬 Daily Auto-Reels schedule settings saved!';
+        $s1 = trim((string)($_POST['auto_reels_slot1'] ?? '12:00'));
+        $s2 = trim((string)($_POST['auto_reels_slot2'] ?? '18:00'));
+        set_setting('auto_reels_slot1', preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $s1) ? $s1 : '12:00');
+        set_setting('auto_reels_slot2', ($s2 === '' || preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $s2)) ? $s2 : '18:00');
+        $runNotice = '🎬 Daily Auto-Reels schedule settings saved! (Slots: ' . setting('auto_reels_slot1', '12:00') . ($s2 !== '' ? (' & ' . setting('auto_reels_slot2', '18:00')) : '') . ' PKT)';
     } elseif ($action === 'upload_reel_queue') {
         $rTitle   = trim((string)($_POST['reel_title'] ?? 'SoftNexa AI & Software Solutions'));
         $rCaption = trim((string)($_POST['reel_caption'] ?? ''));
@@ -961,6 +965,14 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && csrf_ok()) {
             $runNotice = $liOnlyRes['message'];
         } else {
             $runError = $liOnlyRes['message'];
+        }
+    } elseif ($action === 'publish_ig_only') {
+        $rid = (int)($_POST['reel_id'] ?? 0);
+        $igOnlyRes = publish_reel_ig_only($rid);
+        if (!empty($igOnlyRes['ok'])) {
+            $runNotice = $igOnlyRes['message'];
+        } else {
+            $runError = $igOnlyRes['message'];
         }
     } elseif ($action === 'requeue_reel') {
         $rid = (int)($_POST['reel_id'] ?? 0);
@@ -1433,8 +1445,18 @@ try {
 } catch (Exception $e) {}
 $autoReelsOn   = (setting('auto_reels_enabled', '1') === '1');
 $autoReelsLoop = (setting('auto_reels_loop', '1') === '1');
+$reelSlot1     = setting('auto_reels_slot1', '12:00');
+$reelSlot2     = setting('auto_reels_slot2', '18:00');
 $lastReelRun   = setting('auto_reels_last_run', 'Not run yet');
 $lastCronPing  = setting('auto_reels_last_cron_ping', 'No cron ping yet');
+$liTargetBadge = 'LinkedIn Ready';
+if ($liAccessToken !== '') {
+    if ($liAuthorUrn !== '' && (preg_match('/^\d+$/', $liAuthorUrn) || stripos($liAuthorUrn, 'organization:') !== false)) {
+        $liTargetBadge = 'LinkedIn: Company Page';
+    } elseif ($liProfileName !== '') {
+        $liTargetBadge = 'LinkedIn: ' . $liProfileName . ' (Personal)';
+    }
+}
 ?>
 
 <?php
@@ -1494,20 +1516,26 @@ $wdLast   = setting('seo_watchdog_last_run', 'Not run yet');
           <?= $fbPageToken !== '' ? '🟢 FB + IG Ready' : '⚙️ Connect FB + IG' ?>
         </button>
         <button type="button" onclick="document.getElementById('key-panel').style.display='block';document.getElementById('key-panel').scrollIntoView({behavior:'smooth'});" style="cursor:pointer;border:0;font-size:.71rem;padding:2px 8px;border-radius:99px;font-weight:700;background:<?= $liAccessToken !== '' ? 'rgba(10,102,194,.15);color:#0A66C2' : 'rgba(245,158,11,.16);color:#b45309' ?>">
-          <?= $liAccessToken !== '' ? '🟢 LinkedIn Ready' : '⚙️ Connect LinkedIn' ?>
+          <?= $liAccessToken !== '' ? ('🟢 ' . e($liTargetBadge)) : '⚙️ Connect LinkedIn' ?>
         </button>
       </h2>
-      <span style="font-size:.8rem;color:var(--mut)">10–20 second ki MP4 videos upload kar ke queue mein daal dein — Hostinger Daily Cron har roz khud fresh Gemini AI caption ke sath <b>Facebook Reels + Instagram Reels + LinkedIn</b> teeno par publish kar dega! | Last Run: <b><?= e($lastReelRun) ?></b> | Cron Ping: <b><?= e($lastCronPing) ?></b></span>
+      <span style="font-size:.8rem;color:var(--mut)">10–20 second ki MP4 videos queue mein daal dein — server khud rozana <b><?= e($reelSlot1) ?><?= $reelSlot2 !== '' ? (' &amp; ' . e($reelSlot2)) : '' ?> PKT</b> par (desktop PC off hone par bhi!) <b>Facebook + Instagram + LinkedIn</b> teeno par publish karega! | Last Run: <b><?= e($lastReelRun) ?></b> | Cron Ping: <b><?= e($lastCronPing) ?></b></span>
     </div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-      <form method="post" style="display:inline-flex;gap:10px;align-items:center;margin:0">
+      <form method="post" style="display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0">
         <input type="hidden" name="csrf" value="<?= e(csrf()) ?>">
         <input type="hidden" name="action" value="save_reels_settings">
-        <label style="font-size:.78rem;display:inline-flex;align-items:center;gap:4px;cursor:pointer">
-          <input type="checkbox" name="auto_reels_enabled" <?= $autoReelsOn ? 'checked' : '' ?>> Daily Cron ON
+        <label style="font-size:.76rem;display:inline-flex;align-items:center;gap:4px;cursor:pointer">
+          <input type="checkbox" name="auto_reels_enabled" <?= $autoReelsOn ? 'checked' : '' ?>> Auto ON
         </label>
-        <label style="font-size:.78rem;display:inline-flex;align-items:center;gap:4px;cursor:pointer">
-          <input type="checkbox" name="auto_reels_loop" <?= $autoReelsLoop ? 'checked' : '' ?>> Auto-Loop
+        <label style="font-size:.76rem;display:inline-flex;align-items:center;gap:4px;cursor:pointer">
+          <input type="checkbox" name="auto_reels_loop" <?= $autoReelsLoop ? 'checked' : '' ?>> Loop
+        </label>
+        <label style="font-size:.74rem;display:inline-flex;align-items:center;gap:3px;color:var(--mut)">
+          ⏰1:<input type="time" name="auto_reels_slot1" value="<?= e($reelSlot1) ?>" style="padding:2px 5px;font-size:.74rem;border-radius:6px;border:1px solid var(--line)">
+        </label>
+        <label style="font-size:.74rem;display:inline-flex;align-items:center;gap:3px;color:var(--mut)">
+          ⏰2:<input type="time" name="auto_reels_slot2" value="<?= e($reelSlot2) ?>" style="padding:2px 5px;font-size:.74rem;border-radius:6px;border:1px solid var(--line)">
         </label>
         <button type="submit" class="btn sm" style="padding:5px 10px;font-size:.76rem">Save</button>
       </form>
@@ -1585,9 +1613,9 @@ $wdLast   = setting('seo_watchdog_last_run', 'Not run yet');
             <?php endif; ?>
           </td>
           <td style="padding:7px 6px;font-size:.74rem;color:var(--mut);max-width:360px">
-            <?php if (!empty($rq['fb_video_id'])): ?><div>📘 FB: <code><?= e($rq['fb_video_id']) ?></code></div><?php endif; ?>
+            <?php if (!empty($rq['fb_video_id'])): ?><div>📘 FB: <a href="https://www.facebook.com/<?= rawurlencode($rq['fb_video_id']) ?>" target="_blank" rel="noopener" style="color:#1877F2;text-decoration:underline"><code><?= e($rq['fb_video_id']) ?></code> ↗</a></div><?php endif; ?>
             <?php if (!empty($rq['ig_media_id'])): ?><div>📸 IG: <code><?= e($rq['ig_media_id']) ?></code></div><?php endif; ?>
-            <?php if (!empty($rq['li_post_id'])): ?><div>💼 LI: <code><?= e($rq['li_post_id']) ?></code></div><?php endif; ?>
+            <?php if (!empty($rq['li_post_id'])): ?><div>💼 LI: <a href="https://www.linkedin.com/feed/update/<?= rawurlencode($rq['li_post_id']) ?>" target="_blank" rel="noopener" style="color:#0A66C2;text-decoration:underline"><code><?= e($rq['li_post_id']) ?></code> ↗</a></div><?php endif; ?>
             <?php if (!empty($rq['last_error'])): ?><div style="color:#d97706"><?= e($rq['last_error']) ?></div><?php endif; ?>
           </td>
           <td style="padding:7px 6px;text-align:right;white-space:nowrap">
@@ -1599,6 +1627,14 @@ $wdLast   = setting('seo_watchdog_last_run', 'Not run yet');
                 <button type="submit" class="btn sm" style="padding:3px 8px;font-size:.72rem;background:linear-gradient(135deg,#1877F2,#0A66C2);color:#fff;border:0">🚀 Post This</button>
               </form>
             <?php else: ?>
+              <?php if (empty($rq['ig_media_id']) && $fbPageToken !== ''): ?>
+                <form method="post" style="display:inline">
+                  <input type="hidden" name="csrf" value="<?= e(csrf()) ?>">
+                  <input type="hidden" name="action" value="publish_ig_only">
+                  <input type="hidden" name="reel_id" value="<?= (int)$rq['id'] ?>">
+                  <button type="submit" class="btn sm" style="padding:3px 8px;font-size:.72rem;background:#E1306C;color:#fff;border:0">📸 Post IG</button>
+                </form>
+              <?php endif; ?>
               <?php if (empty($rq['li_post_id']) && $liAccessToken !== ''): ?>
                 <form method="post" style="display:inline">
                   <input type="hidden" name="csrf" value="<?= e(csrf()) ?>">

@@ -1026,6 +1026,13 @@ if ($lastOutText !== '' && $lastOutText === trim((string)$aiReply)) {
 
 $sendRes = send_meta_whatsapp_message($senderPhone, $aiReply, $recipientPhoneId);
 
+// Zero-latency background auto-scheduler check for 12:00 PM & 6:00 PM PKT social posts
+try {
+    if (!defined('SOFTNEXA_REELS_INCLUDED')) define('SOFTNEXA_REELS_INCLUDED', true);
+    require_once __DIR__ . '/cron_auto_reels.php';
+    maybe_trigger_due_auto_reel_async();
+} catch (Exception $e) {}
+
 if ($isMusaMessage) {
     send_meta_whatsapp_message('923355556290', "🚗 *NEW MUSA PICK & DROP INQUIRY!*\n━━━━━━━━━━━━━━━━━━━━━\n📱 *Musa Line:* +92 305 2148006\n👤 *Passenger:* {$senderName} (+{$senderPhone})\n💬 *Message:* {$msgText}\n\n🤖 *Sarah AI Responded:* AC Alto | North-Numaish-Clifton-DHA | Rs. 22k-25k\n━━━━━━━━━━━━━━━━━━━━━");
 }

@@ -773,8 +773,10 @@ function publish_next_auto_reel($forceManual = false, $specificReelId = 0) {
 
     // 5. FINISH INSTAGRAM REEL PUBLISH (container has already been transcoding during FB + LinkedIn!)
     if ($igCreationId !== '' && $igBizId !== '' && $fbPageToken !== '') {
-        $igReady = false;
-        for ($i = 0; $i < 6; $i++) {
+        $isBgCron   = (PHP_SAPI === 'cli' || PHP_SAPI === 'phpdbg' || empty($_SERVER['REMOTE_ADDR']) || (($_GET['async'] ?? '') === '1'));
+        $igMaxPolls = $isBgCron ? 25 : 18;
+        $igReady    = false;
+        for ($i = 0; $i < $igMaxPolls; $i++) {
             $stRes  = meta_http_request("https://graph.facebook.com/v21.0/{$igCreationId}?fields=status_code&access_token=" . urlencode($fbPageToken), 'GET', null, [], 10);
             $stCode = strtoupper((string)($stRes['json']['status_code'] ?? ''));
             if ($stCode === 'FINISHED') { $igReady = true; break; }
@@ -873,10 +875,231 @@ function publish_reel_linkedin_only($reelId) {
     return ['ok' => false, 'message' => '⚠️ LinkedIn Retry Failed: ' . $err];
 }
 
+/**
+ * Retries Instagram Reel publish ONLY for a row that already posted to FB/LI without duplicating FB/LI
+ */
+function publish_reel_ig_only($reelId) {
+    @ignore_user_abort(true);
+    @set_time_limit(180);
+    init_reels_queue_table();
+
+    $reelId = (int)$reelId;
+    if ($reelId <= 0) {
+        return ['ok' => false, 'message' => 'Invalid Reel ID'];
+    }
+    $st = db()->prepare("SELECT * FROM social_reels_queue WHERE id = ? LIMIT 1");
+    $st->execute([$reelId]);
+    $reel = $st->fetch(PDO::FETCH_ASSOC);
+    if (!$reel) {
+        return ['ok' => false, 'message' => 'Video not found in queue'];
+    }
+
+    $fbPageToken = trim((string)setting('fb_page_token', ''));
+    $fbPageIdCfg = trim((string)setting('fb_page_id', 'me'));
+    if ($fbPageIdCfg === '') $fbPageIdCfg = 'me';
+    $igBizId = trim((string)setting('ig_business_id', ''));
+
+    if ($fbPageToken === '') {
+        return ['ok' => false, 'message' => 'Facebook/Instagram Page Token missing in settings.'];
+    }
+
+    $pageToken = $fbPageToken;
+    $accRes = meta_http_request("https://graph.facebook.com/v21.0/me/accounts?fields=id,name,access_token,instagram_business_account{id,username}&access_token=" . urlencode($fbPageToken), 'GET', null, [], 12);
+    if (!empty($accRes['json']['data']) && is_array($accRes['json']['data'])) {
+        $chosen = $accRes['json']['data'][0];
+        foreach ($accRes['json']['data'] as $pg) {
+            if ($fbPageIdCfg !== 'me' && ($pg['id'] ?? '') === $fbPageIdCfg) {
+                $chosen = $pg;
+                break;
+            }
+        }
+        if (!empty($chosen['access_token'])) $pageToken = $chosen['access_token'];
+        if (!empty($chosen['instagram_business_account']['id'])) $igBizId = $chosen['instagram_business_account']['id'];
+    }
+    if ($igBizId === '') {
+        $meRes = meta_http_request("https://graph.facebook.com/v21.0/" . urlencode($fbPageIdCfg) . "?fields=id,name,instagram_business_account{id,username}&access_token=" . urlencode($fbPageToken), 'GET', null, [], 12);
+        if (!empty($meRes['json']['instagram_business_account']['id'])) {
+            $igBizId = $meRes['json']['instagram_business_account']['id'];
+        }
+    }
+    if ($igBizId === '') {
+        return ['ok' => false, 'message' => 'Instagram Business Account not linked to Facebook Page.'];
+    }
+
+    $customCaption = trim((string)($reel['caption'] ?? ''));
+    $fbIgCaption   = ($customCaption !== '') ? $customCaption : generate_reel_viral_caption($reel['title']);
+    $videoUrl      = trim((string)$reel['video_url']);
+
+    $igCreate = meta_http_request("https://graph.facebook.com/v21.0/{$igBizId}/media", 'POST', [
+        'media_type'    => 'REELS',
+        'video_url'     => $videoUrl,
+        'caption'       => $fbIgCaption,
+        'share_to_feed' => 'true',
+        'access_token'  => $pageToken
+    ], [], 15);
+    $igCreationId = (string)($igCreate['json']['id'] ?? '');
+    if ($igCreationId === '') {
+        $err = 'IG Create: ' . ($igCreate['json']['error']['message'] ?? 'Check instagram_content_publish permission');
+        db(true)->prepare("UPDATE social_reels_queue SET last_error = ? WHERE id = ?")->execute([$err, $reelId]);
+        return ['ok' => false, 'message' => '⚠️ ' . $err];
+    }
+
+    $igReady = false;
+    $igErr   = '';
+    for ($i = 0; $i < 22; $i++) {
+        $stRes  = meta_http_request("https://graph.facebook.com/v21.0/{$igCreationId}?fields=status_code&access_token=" . urlencode($pageToken), 'GET', null, [], 10);
+        $stCode = strtoupper((string)($stRes['json']['status_code'] ?? ''));
+        if ($stCode === 'FINISHED') { $igReady = true; break; }
+        if ($stCode === 'ERROR' || $stCode === 'EXPIRED') {
+            $igErr = 'IG Processing Status: ' . $stCode;
+            break;
+        }
+        sleep(2);
+    }
+
+    if (!$igReady) {
+        $err = $igErr ?: 'IG Container still processing on Meta servers (retry in 1 min).';
+        db(true)->prepare("UPDATE social_reels_queue SET last_error = ? WHERE id = ?")->execute([$err, $reelId]);
+        return ['ok' => false, 'message' => '⚠️ ' . $err];
+    }
+
+    $igPub = meta_http_request("https://graph.facebook.com/v21.0/{$igBizId}/media_publish", 'POST', [
+        'creation_id'  => $igCreationId,
+        'access_token' => $pageToken
+    ], [], 15);
+    if (!empty($igPub['json']['id'])) {
+        $igMediaId = (string)$igPub['json']['id'];
+        $oldErrs = array_filter(array_map('trim', explode('|', (string)($reel['last_error'] ?? ''))), function ($seg) {
+            return $seg !== '' && stripos($seg, 'IG ') !== 0 && stripos($seg, 'Instagram') !== 0;
+        });
+        $cleanErr = implode(' | ', $oldErrs);
+        db(true)->prepare("UPDATE social_reels_queue SET status = 'posted', ig_media_id = ?, last_error = ?, posted_at = COALESCE(posted_at, NOW()) WHERE id = ?")
+            ->execute([$igMediaId, $cleanErr, $reelId]);
+        return ['ok' => true, 'ig_media_id' => $igMediaId, 'message' => "📸 Instagram Reel Published! ID: {$igMediaId}"];
+    }
+
+    $err = 'IG Publish: ' . ($igPub['json']['error']['message'] ?? 'Failed');
+    db(true)->prepare("UPDATE social_reels_queue SET last_error = ? WHERE id = ?")->execute([$err, $reelId]);
+    return ['ok' => false, 'message' => '⚠️ ' . $err];
+}
+
+/**
+ * Built-in Daily 2-Slot PKT Auto-Scheduler (Default: 12:00 & 18:00 PKT).
+ * Returns the latest due slot key (e.g. '2026-12-07_12:00') or '' if nothing is due.
+ */
+function get_auto_reels_due_slot() {
+    if (setting('auto_reels_enabled', '1') !== '1') return '';
+
+    $slot1 = trim((string)setting('auto_reels_slot1', '12:00'));
+    $slot2 = trim((string)setting('auto_reels_slot2', '18:00'));
+    $slots = [];
+    foreach ([$slot1, $slot2] as $sl) {
+        if (preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $sl)) {
+            $slots[] = $sl;
+        }
+    }
+    if (empty($slots)) return '';
+    sort($slots);
+
+    $today   = date('Y-m-d');
+    $nowHm   = date('H:i');
+    $ranJson = (string)setting('auto_reels_ran_slots', '[]');
+    $ran     = json_decode($ranJson, true);
+    if (!is_array($ran)) $ran = [];
+
+    // Spacing guard: avoid firing two auto slots within 2 hours of each other
+    $lastAutoTs = (int)setting('auto_reels_last_slot_ts', '0');
+    if ($lastAutoTs > 0 && (time() - $lastAutoTs) < 7200) {
+        return '';
+    }
+
+    // Pick the latest due slot for today that hasn't run yet
+    $due = '';
+    foreach ($slots as $sl) {
+        if ($nowHm >= $sl) {
+            $key = $today . '_' . $sl;
+            if (!in_array($key, $ran, true)) {
+                $due = $key;
+            }
+        }
+    }
+    return $due;
+}
+
+function mark_auto_reels_slot_done($slotKey) {
+    $slotKey = trim((string)$slotKey);
+    if ($slotKey === '') return;
+    $ranJson = (string)setting('auto_reels_ran_slots', '[]');
+    $ran     = json_decode($ranJson, true);
+    if (!is_array($ran)) $ran = [];
+    if (!in_array($slotKey, $ran, true)) {
+        $ran[] = $slotKey;
+    }
+    // Keep only the last 14 slot markers
+    if (count($ran) > 14) {
+        $ran = array_slice($ran, -14);
+    }
+    set_setting('auto_reels_ran_slots', json_encode(array_values($ran)));
+    set_setting('auto_reels_last_slot_ts', (string)time());
+}
+
+/**
+ * Zero-Latency Background Server Self-Trigger:
+ * Called from api/track.php & api/whatsapp_webhook.php so scheduled 12:00 PM & 6:00 PM posts
+ * fire automatically on the cloud server even if desktop PC is OFF and Hostinger Cron wasn't set.
+ */
+function maybe_trigger_due_auto_reel_async() {
+    $dueSlot = get_auto_reels_due_slot();
+    if ($dueSlot === '') return false;
+
+    $lockTs = (int)setting('auto_reels_async_lock', '0');
+    if ($lockTs > 0 && (time() - $lockTs) < 180) {
+        return false;
+    }
+    set_setting('auto_reels_async_lock', (string)time());
+
+    $host = (string)($_SERVER['HTTP_HOST'] ?? 'softnexasolution.com');
+    $host = preg_replace('/[^a-zA-Z0-9.\-]/', '', explode(':', $host)[0]);
+    if ($host === '' || $host === 'localhost') $host = 'softnexasolution.com';
+    $path = '/api/cron_auto_reels.php?key=' . urlencode(AUTO_REELS_CRON_KEY) . '&async=1&slot=' . urlencode($dueSlot);
+
+    // Non-blocking fire-and-forget socket request (returns in <100ms, never slows down visitor/webhook)
+    $ctx = stream_context_create(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]);
+    $fp  = @stream_socket_client("ssl://{$host}:443", $errno, $errstr, 1.5, STREAM_CLIENT_CONNECT, $ctx);
+    if ($fp) {
+        stream_set_blocking($fp, false);
+        $req = "GET {$path} HTTP/1.1\r\nHost: {$host}\r\nUser-Agent: SoftNexa-AutoScheduler/1.0\r\nConnection: Close\r\n\r\n";
+        @fwrite($fp, $req);
+        usleep(120000);
+        @fclose($fp);
+        return true;
+    }
+
+    // Fallback ultra-short cURL kick
+    if (function_exists('curl_init')) {
+        $ch = curl_init("https://{$host}{$path}");
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT_MS     => 700,
+            CURLOPT_NOSIGNAL       => 1,
+            CURLOPT_SSL_VERIFYPEER => false,
+            CURLOPT_SSL_VERIFYHOST => false
+        ]);
+        @curl_exec($ch);
+        curl_close($ch);
+        return true;
+    }
+    return false;
+}
+
 // Direct Cron Execution — runs whenever invoked directly (not via SOFTNEXA_REELS_INCLUDED)
 if (!defined('SOFTNEXA_REELS_INCLUDED')) {
     $isLocalCron = (PHP_SAPI === 'cli' || PHP_SAPI === 'phpdbg' || empty($_SERVER['REMOTE_ADDR']));
-    $reqKey = trim((string)($_GET['key'] ?? ($_SERVER['argv'][1] ?? '')));
+    $reqKey      = trim((string)($_GET['key'] ?? ($_SERVER['argv'][1] ?? '')));
+    $isAsync     = (!$isLocalCron && (($_GET['async'] ?? '') === '1'));
+    $reqSlot     = trim((string)($_GET['slot'] ?? ''));
+    $reqMode     = trim((string)($_GET['mode'] ?? ''));
+
     if (!$isLocalCron) {
         header('Content-Type: application/json; charset=utf-8');
         if ($reqKey !== AUTO_REELS_CRON_KEY) {
@@ -888,13 +1111,59 @@ if (!defined('SOFTNEXA_REELS_INCLUDED')) {
     } else {
         $force = in_array('force', array_slice($_SERVER['argv'] ?? [], 1), true);
     }
+
+    if ($isAsync) {
+        @ignore_user_abort(true);
+        @set_time_limit(240);
+        $ack = json_encode(['ok' => true, 'status' => 'accepted_async', 'slot' => $reqSlot]);
+        header('Connection: close');
+        header('Content-Length: ' . strlen($ack));
+        echo $ack;
+        if (function_exists('fastcgi_finish_request')) {
+            @fastcgi_finish_request();
+        } else {
+            @ob_flush();
+            @flush();
+        }
+    }
+
+    $pingTag = $isLocalCron
+        ? ('CLI:' . PHP_SAPI)
+        : ($reqSlot !== '' ? ('AUTO-SLOT:' . $reqSlot) : ($reqMode === 'schedule' ? 'HTTP:SCHEDULE' : 'HTTP'));
     try {
-        set_setting('auto_reels_last_cron_ping', date('Y-m-d H:i:s') . ' (' . ($isLocalCron ? ('CLI:' . PHP_SAPI) : 'HTTP') . ')');
+        set_setting('auto_reels_last_cron_ping', date('Y-m-d H:i:s') . ' (' . $pingTag . ')');
     } catch (Exception $e) {}
+
+    // If triggered by built-in auto-scheduler or hourly schedule mode, check & lock due slot first
+    if ($reqSlot !== '' || $reqMode === 'schedule') {
+        $dueSlot = get_auto_reels_due_slot();
+        if ($dueSlot === '') {
+            $skipRes = ['ok' => true, 'status' => 'no_slot_due', 'message' => 'No scheduled PKT slot due right now.'];
+            if (!$isAsync) echo json_encode($skipRes, JSON_UNESCAPED_UNICODE) . "\n";
+            exit;
+        }
+        // Mark all due slots up to now as done so earlier missed slots never double-post
+        $today = date('Y-m-d');
+        $nowHm = date('H:i');
+        foreach ([trim((string)setting('auto_reels_slot1', '12:00')), trim((string)setting('auto_reels_slot2', '18:00'))] as $sl) {
+            if (preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $sl) && $nowHm >= $sl) {
+                mark_auto_reels_slot_done($today . '_' . $sl);
+            }
+        }
+    } else {
+        // Direct Hostinger Cron hit at 12:00 / 18:00: also mark current due slot done so auto-scheduler won't duplicate it
+        $dueSlot = get_auto_reels_due_slot();
+        if ($dueSlot !== '') {
+            mark_auto_reels_slot_done($dueSlot);
+        }
+    }
+
     $cronRes = publish_next_auto_reel($force);
     try {
         set_setting('auto_reels_last_cron_result', ($cronRes['ok'] ? 'OK: ' : 'NOTE: ') . ($cronRes['message'] ?? ''));
     } catch (Exception $e) {}
-    echo json_encode($cronRes, JSON_UNESCAPED_UNICODE) . "\n";
+    if (!$isAsync) {
+        echo json_encode($cronRes, JSON_UNESCAPED_UNICODE) . "\n";
+    }
     exit;
 }
