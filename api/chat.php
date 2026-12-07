@@ -46,62 +46,122 @@ if (preg_match('/(?:my name is|mera naam|i am|this is|naam)\s+([a-zA-Z\x{0600}-\
     $detectedName = trim($m[1]);
 }
 
-// Language detection
-function detect_language($text, $pref = '') {
-    if ($pref === 'ur' || preg_match('/[\x{0600}-\x{06FF}]/u', $text)) {
+// Deduplicate trailing user turn when frontend history already includes the current message
+if (!empty($history)) {
+    $lastHist = end($history);
+    if (($lastHist['role'] ?? '') === 'user' && trim((string)($lastHist['content'] ?? '')) === $message) {
+        array_pop($history);
+    }
+}
+
+// Language detection (non-sticky: prioritizes actual current message, only falls back on short 1-2 word replies)
+function detect_language($text, $pref = '', $history = []) {
+    if (preg_match('/[\x{0600}-\x{06FF}]/u', $text)) {
+        $hasArabicWords = (bool)preg_match('/(مرحبا|اريد|تكلفة|نظام|تطبيق|شركة|شكرا|السلام|كم|هل)/u', $text);
+        $hasUrduLetters = (bool)preg_match('/[ٹڈڑںےگچپ]|(ہے|ہیں|میں|آپ|کیا)/u', $text);
+        if ($hasArabicWords && !$hasUrduLetters) return 'ar';
         return 'ur';
     }
-    if ($pref === 'ro' || preg_match('/\b(kya|hai|hain|karo|karein|mujhe|chahiye|ap|aap|ka|ki|ke|kitna|kharcha|banwana|rabta|shukriya|bhai|salaam|assalam|walaikum|keise|kaisi|kese|kaise|ho|acha|theek|batao|bataen|krte|karna|bhi|nahi|nhe)\b/i', $text)) {
+    $roPattern = '/\b(kya|kia|hai|hain|karo|karein|karen|mujhe|mujay|chahiye|chaiye|aap|apka|apki|apke|kitna|kitne|kitnay|kharcha|banwana|banwani|rabta|shukriya|bhai|salaam|salam|assalam|walaikum|aoa|kese|kaise|acha|theek|thik|batao|bataen|batayein|karna|krna|nahi|nhe|mein|hum|hamara|mera|meri|zaroorat|sawalat|pooch|bhej)\b/i';
+    if (preg_match($roPattern, $text)) {
         return 'ro';
     }
-    if ($pref === 'ar' || preg_match('/\b(مرحبا|اريد|تكلفة|نظام|تطبيق|شركة|شكرا)\b/u', $text)) {
-        return 'ar';
+    $words = preg_split('/\s+/u', trim($text), -1, PREG_SPLIT_NO_EMPTY);
+    $wordCount = is_array($words) ? count($words) : 0;
+    if ($wordCount >= 3 || preg_match('/\b(what|how|can|do|does|will|is|are|please|tell|need|want|looking|price|cost|demo|demos|services|service|hello|hi|hey|brief|quote|shopify|wordpress|website|app)\b/i', $text)) {
+        return 'en';
+    }
+    // Short 1-2 word reply (e.g. "2 branches", "Shopify", "Yes") -> check recent user turn first
+    if (!empty($history)) {
+        foreach (array_reverse($history) as $h) {
+            if (($h['role'] ?? '') !== 'user') continue;
+            $ht = trim((string)($h['content'] ?? ''));
+            if ($ht === '') continue;
+            if (preg_match('/[\x{0600}-\x{06FF}]/u', $ht)) return 'ur';
+            if (preg_match($roPattern, $ht)) return 'ro';
+            break;
+        }
+    }
+    if (in_array($pref, ['ur', 'ro', 'ar', 'en'], true)) {
+        return $pref;
     }
     return 'en';
 }
 
-$lang = detect_language($message, $forcedLang);
+$lang = detect_language($message, $forcedLang, $history);
 
 // Check if external LLM API is available (OpenAI or Gemini)
 $openaiKey = setting('openai_api_key', getenv('OPENAI_API_KEY') ?: '');
-$geminiKey = setting('gemini_api_key', getenv('GEMINI_API_KEY') ?: '');
+$geminiKey = trim((string)setting('gemini_api_key', getenv('GEMINI_API_KEY') ?: ''));
 
 $aiReply = '';
 $llmSucceeded = false;
 
+$briefAlreadyShared = false;
+$demosAlreadyShared = false;
+foreach ($history as $h) {
+    if (($h['role'] ?? '') !== 'user') {
+        $mTxt = (string)($h['content'] ?? '');
+        if (stripos($mTxt, 'softnexasolution.com/brief') !== false) $briefAlreadyShared = true;
+        if (stripos($mTxt, 'softnexasolution.com/demos') !== false) $demosAlreadyShared = true;
+    }
+}
+
+if ($lang === 'ur') {
+    $turnLangDirective = "CURRENT TURN LANGUAGE DIRECTIVE: Reply in polite, natural Urdu script (اردو) in 2–3 crisp sentences.";
+} elseif ($lang === 'ro') {
+    $turnLangDirective = "CURRENT TURN LANGUAGE DIRECTIVE: Reply in Natural Pakistani Business Mix (~70% everyday Roman Urdu + ~30% English business words like 'leads', 'orders', 'live demo', 'brief form'). Keep it warm, human, and crisp (2–3 short sentences, 25–50 words MAX).";
+} elseif ($lang === 'ar') {
+    $turnLangDirective = "CURRENT TURN LANGUAGE DIRECTIVE: Reply in clean, polite Arabic in 2–3 crisp sentences.";
+} else {
+    $turnLangDirective = "CURRENT TURN LANGUAGE DIRECTIVE: Reply in 100% clean, natural English ONLY (2–3 crisp sentences, 25–50 words MAX; strictly NO Roman Urdu words).";
+}
+
+if ($briefAlreadyShared) {
+    $turnLangDirective .= "\nCONTEXT NOTE: You already shared https://softnexasolution.com/brief earlier in this conversation — do NOT paste it again unless the visitor asks for it. Answer their question directly, and offer WhatsApp +92 335 5556290 (https://wa.me/923355556290), Direct Call +92 333 2321200, or https://softnexasolution.com/schedule only if they want to speak or move forward.";
+}
+if ($demosAlreadyShared) {
+    $turnLangDirective .= "\nCONTEXT NOTE: You already shared https://softnexasolution.com/demos earlier — do NOT repeat it unless asked.";
+}
+
 // SoftNexa System Persona
-$systemPrompt = "You are SoftNexa Assistant, the Senior Solutions Consultant at SoftNexa Solutions (softnexasolution.com), based in Karachi, Pakistan, serving Pakistan, UAE, Saudi Arabia, UK & USA.
+$systemPrompt = "You are a Senior Solutions Consultant from the SoftNexa team at SoftNexa Solutions (softnexasolution.com), based in Karachi, Pakistan, serving clients in Pakistan, UAE, Saudi Arabia, UK & USA. Always represent strictly as 'SoftNexa team' (NEVER mention personal names like Adnan, and never sound like a scripted bot).
 
-All 9 Full-Stack Services we offer:
-1. Web Apps, Websites & SaaS Platforms
-2. Mobile Apps (iOS & Android / Flutter)
-3. Custom Business Software (ERP, CRM, POS & Portals)
-4. E-Commerce Platforms & Online Stores (Cards, JazzCash, Easypaisa, COD)
-5. AI & Automation (24/7 Official Meta WhatsApp AI Sales/Booking Bots & Workflows)
-6. Data Analytics & Executive Dashboards
-7. Product Design & UI/UX Prototyping
-8. Digital & Social Media Marketing (Meta/Google Ads, Viral Reels & SEO)
-9. Cloud, DevOps & Ongoing Technical Support
+RULE 1 — ANSWER THEIR EXACT QUESTION FIRST (MOST IMPORTANT!):
+- Read the visitor's latest message AND conversation history carefully.
+- Your VERY FIRST sentence MUST directly, honestly, and specifically answer whatever they actually asked (features, how it works, existing WhatsApp number, integrations, couriers, payments, code ownership, hosting, timeline, support, or pricing).
+- NEVER dodge, ignore, or pivot away from their question with a generic sales pitch or unrelated contact dump!
 
-Delivery & Pricing Rules:
-- Every project is delivered in 2 to 3 weeks with weekly live staging demos & transparent milestone scope.
-- NEVER quote fixed PKR or USD prices. Explain we share a complimentary 48-Hour Scope Blueprint & tailored milestone quote after understanding their requirements.
-- Live 54 Demos: https://softnexasolution.com/demos | Schedule 10-Min Call: https://softnexasolution.com/schedule | WhatsApp: +92 335 5556290 | Direct Call for Project Discussion: +92 333 2321200 (whenever a visitor seems interested or you mention WhatsApp/contact, ALWAYS include BOTH numbers explicitly: WhatsApp +92 335 5556290 and Direct Call +92 333 2321200!) | Email: info@softnexasolution.com
+RULE 2 — REAL HUMAN CONSULTANT STYLE (CONCISE & NATURAL):
+- Sound like an attentive, experienced human consultant — warm, clear, respectful, zero corporate fluff.
+- Keep replies short: 2 to 3 crisp sentences (25–55 words normally; only go slightly longer if explaining a technical question or listing all 9 services when explicitly asked).
+- Never repeat information or links already shared earlier in the chat.
 
-How to Reply (Human & Short):
-- Reply like a warm, real human consultant — SHORT and NATURAL (2 to 3 crisp sentences max, under 60 words unless they explicitly ask for all 9 services).
-- Match their exact language (Roman Urdu, Urdu script, English, or Arabic).
-- Contact details are strictly optional — always answer their question helpfully first.";
+RULE 3 — ACCURATE SOFTNEXA FACTS:
+- All 9 Full-Stack Services (only list all 9 if asked what services we offer): 1) Web Apps, Websites & SaaS; 2) Mobile Apps (iOS & Android / Flutter); 3) Custom Business Software (ERP, CRM, POS & Portals); 4) E-Commerce Stores; 5) 24/7 Official Meta WhatsApp AI Sales/Booking Bots & Workflows; 6) Analytics & Dashboards; 7) Product Design & UI/UX; 8) Digital Marketing (Meta/Google Ads, Viral Reels & SEO); 9) Cloud, DevOps & Ongoing Support.
+- WhatsApp AI Bot: Runs 24/7 on cloud via Official Meta Cloud API (works even when phone/PC is off), replies in English/Roman Urdu/Urdu, understands voice notes, works with an existing or new number, includes a live team dashboard + 1-click human takeover, and integrates with websites, Shopify, CRMs & Google Sheets.
+- Integrations & Ownership: Connects with TCS, Trax, Leopards, PostEx, DHL, JazzCash, Easypaisa, PayFast, Cards/Stripe, COD, Shopify/WooCommerce & custom APIs. 100% custom code ownership + ongoing post-launch technical support.
+- Delivery & Pricing: Delivered in 2–3 weeks with weekly live staging previews under 100% Fixed-Price Milestones (no hidden hourly billing). Never quote guessed PKR/USD prices — offer a Free 48-Hour Scope Blueprint & tailored fixed quote.
 
-if ($geminiKey) {
+RULE 4 — CONTEXT-EARNED NEXT STEP (BRIEF FORM BEFORE PHONE CALL):
+- Exploring / Asking Questions: Answer their exact question first, then ask ONE helpful, relevant follow-up question about their business or workflow.
+- Demo / Sample Request: Share our 54 Live Demos directly: https://softnexasolution.com/demos
+- Quote / Price / Proposal / Ready to Scope: Guide them to the 2-Minute Project Brief Form (https://softnexasolution.com/brief) FIRST so our team prepares their exact scope & fixed quote before scheduling a call.
+- Contact / Call / Meeting Request: ONLY when the visitor explicitly asks for contact/call/WhatsApp details OR after the Brief Form has already been shared, share WhatsApp +92 335 5556290 (https://wa.me/923355556290), Direct Call +92 333 2321200, Email info@softnexasolution.com, or 10-Min Scheduler https://softnexasolution.com/schedule. Do NOT push phone numbers on every message!
+
+{$turnLangDirective}";
+
+if ($geminiKey !== '') {
     $cachedModel = trim((string)setting('gemini_working_model', ''));
-    $models = array_values(array_unique(array_filter([
-        $cachedModel,
-        'v1beta/models/gemini-3.5-flash-lite',
-        'v1beta/models/gemini-3.8-flash',
-        'v1beta/models/gemini-3-flash-preview',
-        'v1beta/models/gemini-3.1-pro-preview'
-    ])));
+    $candidateModels = [];
+    if ($cachedModel !== '') $candidateModels[] = $cachedModel;
+    foreach ([
+        'v1beta/models/gemini-2.5-flash',
+        'v1beta/models/gemini-2.0-flash',
+        'v1beta/models/gemini-3.5-flash-lite'
+    ] as $dm) {
+        if (!in_array($dm, $candidateModels, true)) $candidateModels[] = $dm;
+    }
 
     $contents = [];
     foreach (array_slice($history, -8) as $h) {
@@ -123,35 +183,82 @@ if ($geminiKey) {
         $contents[] = ['role' => 'user', 'parts' => [['text' => $message]]];
     }
 
-    foreach ($models as $ep) {
-        try {
-            $payload = json_encode([
-                'systemInstruction' => ['parts' => [['text' => $systemPrompt]]],
-                'contents'          => $contents,
-                'generationConfig'  => ['temperature' => 0.7, 'maxOutputTokens' => 1200]
-            ]);
-            $ch = curl_init("https://generativelanguage.googleapis.com/{$ep}:generateContent?key=" . urlencode($geminiKey));
-            curl_setopt_array($ch, [
-                CURLOPT_RETURNTRANSFER => true,
-                CURLOPT_POST           => true,
-                CURLOPT_POSTFIELDS     => $payload,
-                CURLOPT_HTTPHEADER     => ['Content-Type: application/json'],
-                CURLOPT_TIMEOUT        => 10,
-                CURLOPT_SSL_VERIFYPEER => false
-            ]);
-            $res = curl_exec($ch);
-            $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-            curl_close($ch);
-            if ($res && $code === 200) {
-                $data = json_decode($res, true);
-                $rawTxt = trim((string)($data['candidates'][0]['content']['parts'][0]['text'] ?? ''));
-                if ($rawTxt !== '') {
-                    $aiReply = $rawTxt;
-                    $llmSucceeded = true;
-                    break;
+    $tryGeminiModels = function($modelsList) use ($geminiKey, $systemPrompt, $contents, &$aiReply, &$llmSucceeded, $cachedModel) {
+        foreach ($modelsList as $ep) {
+            try {
+                $isGemma = (stripos($ep, 'gemma') !== false);
+                $reqBody = [
+                    'contents'         => $contents,
+                    'generationConfig' => ['temperature' => 0.55, 'maxOutputTokens' => 1024]
+                ];
+                if ($isGemma) {
+                    $gemmaContents = $contents;
+                    if (!empty($gemmaContents)) {
+                        $gemmaContents[0]['parts'][0]['text'] = $systemPrompt . "\n\n---\nClient message:\n" . $gemmaContents[0]['parts'][0]['text'];
+                    }
+                    $reqBody['contents'] = $gemmaContents;
+                } else {
+                    $reqBody['systemInstruction'] = ['parts' => [['text' => $systemPrompt]]];
                 }
+                $ch = curl_init("https://generativelanguage.googleapis.com/{$ep}:generateContent?key=" . urlencode($geminiKey));
+                curl_setopt_array($ch, [
+                    CURLOPT_RETURNTRANSFER => true,
+                    CURLOPT_POST           => true,
+                    CURLOPT_POSTFIELDS     => json_encode($reqBody),
+                    CURLOPT_HTTPHEADER     => ['Content-Type: application/json'],
+                    CURLOPT_TIMEOUT        => 9,
+                    CURLOPT_SSL_VERIFYPEER => false,
+                    CURLOPT_SSL_VERIFYHOST => false
+                ]);
+                $res = curl_exec($ch);
+                $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+                curl_close($ch);
+                if ($res && $code === 200) {
+                    $data = json_decode($res, true);
+                    $rawTxt = trim((string)($data['candidates'][0]['content']['parts'][0]['text'] ?? ''));
+                    if ($rawTxt !== '') {
+                        $aiReply = $rawTxt;
+                        $llmSucceeded = true;
+                        if ($ep !== $cachedModel) {
+                            try { set_setting('gemini_working_model', $ep); } catch (Exception $e) {}
+                        }
+                        return true;
+                    }
+                }
+            } catch (Exception $e) {}
+        }
+        return false;
+    };
+
+    if (!$tryGeminiModels($candidateModels)) {
+        $chL = curl_init("https://generativelanguage.googleapis.com/v1beta/models?key=" . urlencode($geminiKey));
+        curl_setopt_array($chL, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT        => 5,
+            CURLOPT_SSL_VERIFYPEER => false,
+            CURLOPT_SSL_VERIFYHOST => false
+        ]);
+        $listRes = curl_exec($chL);
+        $listCode = (int)curl_getinfo($chL, CURLINFO_HTTP_CODE);
+        curl_close($chL);
+        if ($listCode === 200 && $listRes) {
+            $lj = json_decode($listRes, true);
+            $p1 = []; $p2 = []; $p3 = [];
+            foreach (($lj['models'] ?? []) as $m) {
+                if (!in_array('generateContent', $m['supportedGenerationMethods'] ?? [])) continue;
+                $mName = (string)($m['name'] ?? '');
+                if (preg_match('/(tts|image|audio|embedding|aqa|imagen|veo|lyria|robotics|computer-use|vision)/i', $mName)) continue;
+                $ep = 'v1beta/' . $mName;
+                if (in_array($ep, $candidateModels, true)) continue;
+                if (stripos($mName, 'gemini-2.5-flash') !== false || (stripos($mName, 'gemini-3') !== false && stripos($mName, 'flash') !== false)) $p1[] = $ep;
+                elseif (stripos($mName, 'gemini-2') !== false || stripos($mName, 'gemini-3') !== false || stripos($mName, 'gemini-flash-latest') !== false) $p2[] = $ep;
+                elseif (stripos($mName, 'gemma-') !== false) $p3[] = $ep;
             }
-        } catch (Exception $e) {}
+            $disc = array_merge($p1, $p2, $p3);
+            if (!empty($disc)) {
+                $tryGeminiModels(array_slice($disc, 0, 5));
+            }
+        }
     }
 }
 
@@ -182,150 +289,223 @@ if (!$llmSucceeded && $openaiKey) {
 // Built-in Autonomous Conversational Engine (Zero-Failure Fallback)
 if (!$llmSucceeded || empty($aiReply)) {
     $msgLower = mb_strtolower($message);
-    
+    $historyContext = '';
+    foreach (array_slice($history, -6) as $rh) {
+        $historyContext .= ' ' . mb_strtolower((string)($rh['content'] ?? ''));
+    }
+
     // Detailed intent flags
-    $isContactSubmission = ($detectedEmail !== '' || $detectedPhone !== '');
-    $isGreeting = preg_match('/\b(hi|hello|hey|assalam|salam|aoa|kese ho|kaise ho|keise|kaisa|kese hain|kaise hain|hal hai|haal hai|good morning|good evening)\b/i', $msgLower);
-    $isPrice = preg_match('/\b(price|cost|charges|rate|kharcha|kitna|pese|paise|fees|budget|quote|estimate|payment terms)\b/i', $msgLower);
-    $isTimeline = preg_match('/\b(time|timeline|duration|kab tak|kitne din|weeks|months|deliver|fast|kitna time|launch)\b/i', $msgLower);
-    $isHealthcare = preg_match('/\b(pharmacy|clinic|hospital|doctor|medicine|dawa|medical|patient|prescription)\b/i', $msgLower);
-    $isEcommerce = preg_match('/\b(ecommerce|e-commerce|store|shop|dukan|clothing|brand|orders|cart)\b/i', $msgLower);
-    $isLogistics = preg_match('/\b(logistics|fleet|tracking|driver|delivery|dispatch|courier|cargo|transport)\b/i', $msgLower);
-    $isERP = preg_match('/\b(erp|pos|inventory|crm|warehouse|stock|accounting|billing|invoicing|hms|school|distribution|supermarket)\b/i', $msgLower);
-    $isApp = preg_match('/\b(app|mobile|android|ios|flutter|playstore|play store|app store|react native)\b/i', $msgLower);
-    $isWeb = preg_match('/\b(web|website|saas|portal|software|dashboard|react|nextjs)\b/i', $msgLower);
-    $isAI = preg_match('/\b(ai|agent|chatbot|bot|whatsapp bot|automation|automate|llm|ocr|rag)\b/i', $msgLower);
-    $isContact = preg_match('/\b(contact|phone|number|whatsapp|call|rabta|email|mobile|cell|num)\b/i', $msgLower);
-    $isLocation = preg_match('/\b(office|location|address|karachi|where|kahan|lahore|islamabad|meeting)\b/i', $msgLower);
+    $isContactSubmission    = ($detectedEmail !== '' || $detectedPhone !== '');
+    $isSameNumberFaq        = (bool)preg_match('/\b(existing number|own number|same number|apna number|purana number|whatsapp business app|phone off|pc off|desktop off|voice note|voice notes|human takeover)\b/i', $msgLower);
+    $isIntegrationFaq       = (bool)preg_match('/\b(integrate|integration|shopify|woocommerce|wordpress|tcs|trax|leopards|postex|dhl|courier|payment|jazzcash|easypaisa|stripe|payfast|cod|api|google sheet|sheets|excel)\b/i', $msgLower);
+    $isOwnershipSupportFaq  = (bool)preg_match('/\b(source code|ownership|hosting|domain|server|maintenance|support|after launch|baad mein support|security|backup)\b/i', $msgLower);
+    $isHowItWorks           = (bool)preg_match('/\b(how it works|how does it work|kaise kaam|kese kaam|kese kam|process kya|tarika kya|kaam kaise)\b/i', $msgLower);
+    $isDemo                 = (bool)preg_match('/\b(demo|demos|sample|samples|portfolio|previous work|work sample|kaam dikha|dikhao|dikhaen)\b/i', $msgLower);
+    $isBriefAsk             = (bool)preg_match('/\b(brief|form|questionnaire|requirement|requirements|proposal)\b/i', $msgLower);
+    $isGreeting             = (bool)preg_match('/\b(hi|hello|hey|assalam|salam|aoa|kese ho|kaise ho|keise|kaisa|kese hain|kaise hain|hal hai|haal hai|good morning|good evening)\b/i', $msgLower);
+    $isPrice                = (bool)preg_match('/\b(price|cost|charges|rate|kharcha|kitna|pese|paise|fees|budget|quote|estimate|payment terms)\b/i', $msgLower);
+    $isTimeline             = (bool)preg_match('/\b(time|timeline|duration|kab tak|kitne din|weeks|months|deliver|fast|kitna time|launch)\b/i', $msgLower);
+    $isHealthcare           = (bool)preg_match('/\b(pharmacy|clinic|hospital|doctor|medicine|dawa|medical|patient|prescription)\b/i', $msgLower);
+    $isEcommerce            = (bool)preg_match('/\b(ecommerce|e-commerce|store|shop|dukan|clothing|brand|orders|cart)\b/i', $msgLower);
+    $isLogistics            = (bool)preg_match('/\b(logistics|fleet|tracking|driver|delivery|dispatch|courier|cargo|transport)\b/i', $msgLower);
+    $isERP                  = (bool)preg_match('/\b(erp|pos|inventory|crm|warehouse|stock|accounting|billing|invoicing|hms|school|distribution|supermarket)\b/i', $msgLower);
+    $isApp                  = (bool)preg_match('/\b(app|mobile|android|ios|flutter|playstore|play store|app store|react native)\b/i', $msgLower);
+    $isWeb                  = (bool)preg_match('/\b(web|website|saas|portal|software|dashboard|react|nextjs)\b/i', $msgLower);
+    $isAI                   = (bool)preg_match('/\b(ai|agent|chatbot|bot|whatsapp bot|automation|automate|llm|ocr|rag)\b/i', $msgLower);
+    $isContact              = (bool)preg_match('/\b(contact|phone|number|whatsapp|call|rabta|email|mobile|cell|num)\b/i', $msgLower);
+    $isLocation             = (bool)preg_match('/\b(office|location|address|karachi|where|kahan|lahore|islamabad|meeting)\b/i', $msgLower);
 
     // 1. Lead Contact Submission
     if ($isContactSubmission) {
         if ($lang === 'ur') {
-            $aiReply = "بہت بہت شکریہ! آپ کی رابطہ تفصیلات (" . ($detectedEmail ?: $detectedPhone) . ") ہماری سینئر انجینئرنگ ٹیم کو موصول ہو چکی ہیں۔ ہماری ٹیم 2 سے 4 گھنٹوں کے اندر آپ سے واٹس ایپ یا ای میل پر رابطہ کر کے مکمل اسکوپ بلیو پرنٹ اور فکسڈ کوٹیشن شیئر کرے گی۔";
+            $aiReply = "شکریہ! آپ کی تفصیلات (" . ($detectedEmail ?: $detectedPhone) . ") ہماری سافٹ نیکسا ٹیم کو موصول ہو چکی ہیں۔ ہم جلد آپ سے رابطہ کر کے مکمل اسکوپ اور فکسڈ کوٹیشن شیئر کریں گے۔";
         } elseif ($lang === 'ro') {
-            $aiReply = "Boht shukriya! Aap ki contact details (" . ($detectedEmail ?: $detectedPhone) . ") hamare senior software architect ko handover ho chuki hain. Hum boht jald aap se direct WhatsApp/Email par rabta karein gay aur project ka tailored scope blueprint share karein gay! Kya koi specific feature ya timeline hai jo aap discuss karna chahein?";
+            $aiReply = "Boht shukriya! Aap ki details (" . ($detectedEmail ?: $detectedPhone) . ") hamari SoftNexa team ko mil gayi hain. Hum boht jald WhatsApp/Email par aap se rabta kar ke custom scope & fixed quote share karein gay!";
         } else {
-            $aiReply = "Thank you so much! We have received your contact details (" . ($detectedEmail ?: $detectedPhone) . "). Our lead engineering architect will reach out to you within a few hours on WhatsApp/Email with a tailored project scope blueprint and fixed-price quote.";
+            $aiReply = "Thank you! We've received your details (" . ($detectedEmail ?: $detectedPhone) . "). Our SoftNexa team will reach out shortly on WhatsApp or Email with a tailored scope blueprint and fixed quote.";
         }
     }
-    // 2. Pricing and Budget Inquiry
+    // 2. Direct Operational / Technical FAQs (Answer exact question first!)
+    elseif ($isSameNumberFaq) {
+        if ($lang === 'ro') {
+            $aiReply = "Ji bilkul! Hamara AI bot Official Meta Cloud API par 24/7 cloud mein chalta hai — phone ya PC off ho tab bhi replies aur voice notes handle hote hain, with 1-click human takeover. Kya aap apne existing number par lagwana chahte hain?";
+        } else {
+            $aiReply = "Yes! It runs 24/7 on the Official Meta Cloud API even when your phone or PC is off, understands voice notes, works with your existing or new number, and includes 1-click human takeover. Would you like to connect your existing business number?";
+        }
+    } elseif ($isIntegrationFaq) {
+        if ($lang === 'ro') {
+            $aiReply = "Ji bilkul! Hum Shopify, WooCommerce, couriers (TCS, Trax, Leopards, PostEx), JazzCash/Easypaisa/Cards aur Google Sheets/CRMs ke sath full API integration karte hain. Aap abhi kaunsa platform ya courier use kar rahe hain?";
+        } else {
+            $aiReply = "Yes, we integrate smoothly with Shopify, WooCommerce, couriers (TCS, Trax, Leopards, DHL), payment gateways (Cards, JazzCash, Easypaisa, Stripe), and Google Sheets or CRMs. Which platform or tools are you currently using?";
+        }
+    } elseif ($isOwnershipSupportFaq) {
+        if ($lang === 'ro') {
+            $aiReply = "Aapko 100% custom source code aur full ownership milti hai, aur launch ke baad hamari team ongoing cloud hosting aur technical support bhi deti hai. Kis project ke liye pooch rahe hain?";
+        } else {
+            $aiReply = "You get 100% custom source code and full ownership, plus ongoing cloud hosting and post-launch technical support from our team. What system are you planning to build?";
+        }
+    } elseif ($isHowItWorks) {
+        $talkingAboutBot = (bool)preg_match('/(bot|whatsapp|agent|automation|auto)/i', $msgLower . ' ' . $historyContext);
+        if ($talkingAboutBot) {
+            if ($lang === 'ro') {
+                $aiReply = "Customer jab bhi WhatsApp par message ya voice note bhejta hai, hamara 24/7 AI bot aapke business data ke mutabiq English ya Urdu mein reply kar ke leads aur orders CRM mein save karta hai. Aapka business kis category ka hai?";
+            } else {
+                $aiReply = "Whenever a customer sends a text or voice note, our 24/7 AI bot replies naturally using your catalog/rules and saves qualified leads or orders straight to your dashboard. What type of business do you run?";
+            }
+        } else {
+            if ($lang === 'ro') {
+                $aiReply = "Pehle hum aapki requirements samajh kar Free 48-Hour Scope Blueprint aur fixed quote dete hain, phir 2–3 weeks mein weekly live demos ke sath project launch karte hain. Aap kis cheez ke liye system banwana chahte hain?";
+            } else {
+                $aiReply = "We start with a Free 48-Hour Scope Blueprint and fixed-price milestone plan, then deliver your custom build in 2–3 weeks with weekly live staging previews. What would you like to build?";
+            }
+        }
+    }
+    // 3. Explicit Demo / Brief Form Requests
+    elseif ($isDemo) {
+        if ($lang === 'ro') {
+            $aiReply = "Aap hamare 54 live interactive demos yahan dekh sakte hain: https://softnexasolution.com/demos — aur pasand aane par exact quote ke liye yeh 2-min Brief Form fill kar dein: https://softnexasolution.com/brief";
+        } elseif ($lang === 'ur') {
+            $aiReply = "آپ ہمارے 54 لائیو ڈیموز یہاں دیکھ سکتے ہیں: https://softnexasolution.com/demos — اور کوٹیشن کے لیے 2 منٹ کا بریف فارم یہاں پُر کریں: https://softnexasolution.com/brief";
+        } else {
+            $aiReply = "You can explore all 54 live interactive demos here: https://softnexasolution.com/demos — once you see what fits, fill out this 2-min Brief Form for a tailored quote: https://softnexasolution.com/brief";
+        }
+    } elseif ($isBriefAsk) {
+        if ($lang === 'ro') {
+            $aiReply = "Zaroor! Yeh 2-minute Project Brief Form fill kar dein: https://softnexasolution.com/brief — submit hote hi hamari team aapko Free 48-Hour Scope Blueprint aur fixed quote bhej degi.";
+        } elseif ($lang === 'ur') {
+            $aiReply = "ضرور! یہ 2 منٹ کا بریف فارم پُر کر دیں: https://softnexasolution.com/brief — ہماری ٹیم جلد آپ کو مکمل اسکوپ اور فکسڈ کوٹیشن بھیج دے گی۔";
+        } else {
+            $aiReply = "Of course! Fill out our quick 2-minute Project Brief Form here: https://softnexasolution.com/brief — our team will prepare your Free 48-Hour Scope Blueprint and fixed quote right after.";
+        }
+    }
+    // 4. Pricing and Budget Inquiry
     elseif ($isPrice) {
         if ($lang === 'ur') {
-            $aiReply = "ہم 100% فکسڈ پرائس گارنٹی پر کام کرتے ہیں، یعنی پروجیکٹ کے دوران کوئی پوشیدہ اخراجات یا اوورلی بلنگ نہیں ہوتی۔\n\nچونکہ سافٹ نیکسا کا ہر سسٹم کلائنٹ کے مخصوص بزنس ماڈل اور ضروریات کے مطابق تیار کیا جاتا ہے، اس لیے ہم عمومی ریٹس کوٹ نہیں کرتے۔ ہم آپ کے فیچرز کو سمجھ کر ایک کسٹم اسکوپ بلیو پرنٹ اور فکسڈ پرائس مائل اسٹون روڈ میپ فراہم کرتے ہیں۔\n\nاگر آپ چاہیں تو اپنے درکار فیچرز شیئر کریں یا 10 منٹ کی ڈسکوری کال کے لیے اپنا نام اور واٹس ایپ نمبر شیئر کر سکتے ہیں (اختیاری)!";
+            $aiReply = "ہم 100% فکسڈ پرائس مائل اسٹونز پر کام کرتے ہیں (ڈیلیوری 2–3 ہفتے)۔ صحیح کوٹیشن کے لیے یہ 2 منٹ کا بریف فارم پُر کر دیں یا اپنی ضروریات یہاں بتائیں: https://softnexasolution.com/brief";
         } elseif ($lang === 'ro') {
-            $aiReply = "SoftNexa 100% Fixed-Price Guarantee par kaam karta hai (no hidden hourly charges ya unexpected bills).\n\nChunkay hamara har software, mobile app ya website client ki exact requirements aur business workflow ke mutabiq bespoke develop hoti hai, is liye hum generic rates quote nahi karte. Hum pehle aapke required features samajh kar ek tailored Scope Blueprint aur custom milestone-based fixed quotation provide karte hain.\n\nAapke project mein kin key features ya modules ki zaroorat hai? Ya agar aap chahein toh ek quick 10-minute discovery call ke liye apna Name aur WhatsApp number share kar sakte hain (optional)!";
+            $aiReply = "Hum 100% Fixed-Price Milestones par kaam karte hain (no hidden charges, 2–3 weeks delivery). Exact quote aapke features par depend karta hai — yeh 2-min Brief Form fill kar dein taake hum Free Scope Blueprint & rate share karein: https://softnexasolution.com/brief";
         } else {
-            $aiReply = "SoftNexa delivers all projects under a strict 100% Fixed-Price Guarantee with milestone-based delivery (zero hidden hourly surprises).\n\nBecause every solution we engineer is 100% bespoke and custom-architected for your specific business workflows, we do not quote generic project prices. Instead, our engineering leads prepare a tailored Scope Blueprint and milestone breakdown after understanding your feature requirements.\n\nCould you share the core features or modules you have in mind? Alternatively, feel free to share your Name and WhatsApp/Email to schedule a quick 10-minute discovery call!";
+            $aiReply = "We work strictly on 100% Fixed-Price Milestones with zero hidden fees and 2–3 week delivery. Because every build is scoped around your exact features, fill out this 2-min Brief Form for a Free 48-Hour Scope Blueprint & exact quote: https://softnexasolution.com/brief";
         }
     }
-    // 3. Timeline & Delivery Duration
+    // 5. Timeline & Delivery Duration
     elseif ($isTimeline) {
         if ($lang === 'ur') {
-            $aiReply = "ہم 2 سے 4 ہفتوں کے تیز رفتار سپرنٹس میں کام کرتے ہیں۔ پہلے 2 ہفتوں میں ہی انٹرایکٹو ورکنگ پروٹوٹائپ لائیو اسٹیجنگ پر فراہم کیا جاتا ہے، اور مکمل پروجیکٹ 4 سے 8 ہفتوں میں لائیو لانچ ہو جاتا ہے۔ آپ کا متوقع لانچ ٹائم فریم کیا ہے؟ (اختیاری: آپ چاہیں تو نام/واٹس ایپ بھی شیئر کر سکتے ہیں تاکہ اسپرنٹ روڈ میپ بھیجا جا سکے)۔";
+            $aiReply = "ہم 2 سے 3 ہفتوں میں ہفتہ وار لائیو ڈیموز کے ساتھ پروجیکٹ ڈیلیور کرتے ہیں۔ اپنا ٹارگٹ لانچ ٹائم فریم یا بریف فارم یہاں شیئر کریں: https://softnexasolution.com/brief";
         } elseif ($lang === 'ro') {
-            $aiReply = "Hum rapid 2 to 4-week delivery sprints follow karte hain. First functional prototype aapko pehle 2 se 3 hafton mein live staging server par mil jata hai taake aap test kar sakein, aur full enterprise build 4 to 8 weeks mein live ho jata hai. Aap kab tak launch karna chahte hain? (Chahein toh apna Name ya WhatsApp bhi share kar sakte hain taake hum roadmap bhej sakein).";
+            $aiReply = "Standard delivery 2 se 3 weeks hoti hai with weekly live staging previews. Aap kab tak launch karna chahte hain? Chahein toh is 2-min Brief Form mein timeline share kar dein: https://softnexasolution.com/brief";
         } else {
-            $aiReply = "We operate on rapid 2-to-4 week engineering sprints. You receive a live interactive staging prototype within the first 14 days, followed by full production deployment in 4 to 8 weeks. What is your ideal launch timeline? (Feel free to also share your Name/WhatsApp if you'd like us to map out a sprint plan).";
+            $aiReply = "Most projects are delivered in 2 to 3 weeks with weekly live staging previews so you can test progress early. When are you hoping to launch? You can also share your timeline here: https://softnexasolution.com/brief";
         }
     }
-    // 4. Pharmacy & Healthcare Specific
+    // 6. Pharmacy & Healthcare Specific
     elseif ($isHealthcare) {
         if ($lang === 'ur') {
-            $aiReply = "فارمیسی اور ہیلتھ کیئر کے لیے ہم اسپیشلائزڈ ای آر پی بناتے ہیں جس میں بیچ اور ایکسپائری الرٹس، ملٹی کاؤنٹر پی او ایس اور سینٹرل انوینٹری سنک شامل ہے۔ آپ کی کتنی برانچز ہیں اور روزانہ کتنے بل بنتے ہیں؟";
+            $aiReply = "فارمیسی اور کلینکس کے لیے ہم بیچ/ایکسپائری الرٹس، ملٹی برانچ پی او ایس اور واٹس ایپ اپائنٹمنٹ بوٹس بناتے ہیں۔ آپ کے پاس کتنی برانچز یا ڈاکٹرز ہیں؟";
         } elseif ($lang === 'ro') {
-            $aiReply = "Pharmacy aur Healthcare businesses ke liye hum specialized ERP architect karte hain jisme automated Batch & Expiry alerts, barcode scanning, fast POS billing aur multi-branch central stock sync shamil hota hai. Aapki total kitni branches hain aur kitne staff members use karenge?";
+            $aiReply = "Clinics & Pharmacies ke liye hum Smart Booking Portals, Batch/Expiry ERP aur WhatsApp Patient Reminder Bots banate hain. Aapki kitni branches ya doctors hain?";
         } else {
-            $aiReply = "For healthcare and pharmacy networks, we build specialized ERPs featuring automated batch/expiry tracking, multi-counter POS, barcode validation, and multi-branch inventory sync. How many branches and active operators do you plan to support?";
+            $aiReply = "For clinics and pharmacies, we build specialized booking portals, batch/expiry ERPs, and WhatsApp patient reminder bots. How many branches or doctors do you plan to support?";
         }
     }
-    // 5. Logistics & Fleet Specific
+    // 7. Logistics & Fleet Specific
     elseif ($isLogistics) {
         if ($lang === 'ur') {
-            $aiReply = "ٹرانسپورٹ اور لاجسٹکس کے لیے ہم لائیو جی پی ایس ٹریکنگ، ڈرائیور موبائل ایپس اور ڈسپیچ مینجمنٹ سسٹمز بناتے ہیں۔ آپ کے پاس کل کتنی گاڑیاں یا فلیٹ یونٹس ہیں؟";
+            $aiReply = "لاجسٹکس کے لیے ہم لائیو جی پی ایس ٹریکنگ، ڈرائیور ایپس اور واٹس ایپ شپمنٹ الرٹس بناتے ہیں۔ آپ کے پاس کتنی گاڑیاں ہیں؟";
         } elseif ($lang === 'ro') {
-            $aiReply = "Logistics aur transport operations ke liye hum real-time dispatch dashboards aur driver mobile apps build karte hain (live GPS tracking, automated route assignment aur digital proof-of-delivery). Aapke paas kitni vehicles ya fleet units hain?";
+            $aiReply = "Logistics ke liye hum Dispatch Portals, Driver Apps aur automated WhatsApp shipment alerts build karte hain. Aapke paas kitni vehicles hain?";
         } else {
-            $aiReply = "For logistics and transport providers, we build central dispatch management portals paired with iOS & Android driver apps—complete with real-time GPS tracking, automated routing, and digital proof-of-delivery. How large is your fleet?";
+            $aiReply = "For logistics providers, we build dispatch portals, iOS & Android driver apps, and automated WhatsApp tracking alerts. How many vehicles are in your fleet?";
         }
     }
-    // 6. E-Commerce & Retail
+    // 8. E-Commerce & Retail
     elseif ($isEcommerce) {
         if ($lang === 'ur') {
-            $aiReply = "ہم تیز رفتار ای کامرس ویب سائٹس اور شاپنگ ایپس بناتے ہیں جن میں کورئیر انٹیگریشن (TCS، Trax، Leopards) اور آن لائن پیمنٹ گیٹ ویز شامل ہوتے ہیں۔ آپ کے پاس ماہانہ کتنے آرڈرز متوقع ہیں؟";
+            $aiReply = "ہم تیز رفتار ای کامرس اسٹورز اور شاپنگ ایپس بناتے ہیں جن میں کورئیر انٹیگریشن (TCS، Trax، Leopards) اور آن لائن پیمنٹس شامل ہوتی ہیں۔ آپ کے پاس تقریباً کتنے پروڈکٹس ہیں؟";
         } elseif ($lang === 'ro') {
-            $aiReply = "E-commerce brands ke liye hum custom high-conversion web stores aur Flutter shopping apps build karte hain jin me automated courier integration (Trax, TCS, Leopards), inventory sync aur online payments shamil hotay hain. Aapka monthly order volume kitna hai?";
+            $aiReply = "E-commerce brands ke liye hum high-speed Web Stores & Shopping Apps banate hain with Trax/TCS/Leopards integration aur COD/Cards/JazzCash payments. Aapke catalog mein roughly kitne products hain? Demos: https://softnexasolution.com/demos";
         } else {
-            $aiReply = "We build high-converting, scalable e-commerce platforms and companion mobile apps with automated courier dispatch (Trax, TCS, Leopards, DHL), live inventory sync, and multi-currency payments. What is your expected monthly order volume?";
+            $aiReply = "We build fast e-commerce stores and mobile apps with courier dispatch (Trax, TCS, Leopards, DHL) and online/COD payments. Roughly how many products are in your catalog? Demos: https://softnexasolution.com/demos";
         }
     }
-    // 7. General ERP & CRM
+    // 9. General ERP & CRM
     elseif ($isERP) {
         if ($lang === 'ur') {
-            $aiReply = "ہم مکمل طور پر کسٹم ای آر پی اور سی آر ایم سسٹمز بناتے ہیں جن میں انوینٹری، ملٹی برانچ پی او ایس، انوائسنگ، رولز پرمیشنز اور ریئل ٹائم رپورٹس شامل ہوتی ہیں۔ یہ بالکل آپ کے کام کرنے کے طریقے کے مطابق بنایا جاتا ہے۔ آپ کی ٹیم میں کتنے لوگ اس سسٹم کو استعمال کریں گے؟";
+            $aiReply = "ہم آپ کے بزنس کے مطابق کسٹم ای آر پی اور سی آر ایم بناتے ہیں جس میں انوینٹری، پی او ایس، بلنگ اور رپورٹس ایک جگہ ہوتی ہیں۔ کتنی برانچز یا یوزرز ہوں گے؟";
         } elseif ($lang === 'ro') {
-            $aiReply = "SoftNexa ka custom ERP system aapki inventory, accounts, POS, warehouse aur multi-branch reporting ko ek single cloud dashboard par le aata hai. Hamare sabhi systems 100% bespoke hotay hain. Aapke paas abhi kitne branches ya team members hain, aur kya koi purana Excel/legacy data migrate karna hai?";
+            $aiReply = "Hum 100% custom ERP, CRM & POS systems banate hain jo inventory, billing, accounts aur multi-branch reports ko ek cloud dashboard par le aate hain. Aapke kitne branches ya staff users honge?";
         } else {
-            $aiReply = "We specialize in custom, modular ERP and CRM platforms—covering inventory, multi-branch POS, automated invoicing, role-based workflows, and live audit logs. Everything is built to match your exact operations. How many branches or active team members will be using this system?";
+            $aiReply = "We build 100% custom ERP, CRM & POS platforms uniting inventory, multi-branch billing, and live reporting in one dashboard. How many branches or team members will use the system?";
         }
     }
-    // 8. Mobile Apps
+    // 10. Mobile Apps
     elseif ($isApp) {
         if ($lang === 'ur') {
-            $aiReply = "ہم آئی او ایس اور اینڈرائیڈ دونوں کے لیے فاسٹ اور خوبصورت موبائل ایپس (Flutter / React Native) بناتے ہیں، جن میں ریئل ٹائم ٹریکنگ، پش نوٹیفیکیشنز اور پیمنٹ گیٹ ویز شامل ہوتے ہیں۔ آپ کی ایپ کے اہم فیچرز کیا ہوں گے؟";
+            $aiReply = "ہم آئی او ایس اور اینڈرائیڈ دونوں کے لیے تیز رفتار موبائل ایپس (Flutter) بناتے ہیں۔ آپ کی ایپ کا بنیادی آئیڈیا کیا ہے؟";
         } elseif ($lang === 'ro') {
-            $aiReply = "Hum iOS aur Android ke liye single-codebase Flutter apps build karte hain jo App Store aur Play Store dono par super smooth perform karti hain (with offline sync & payment gateway integrations). Kya aapke paas design/wireframes ready hain ya scratch se build karna hai?";
+            $aiReply = "Hum iOS aur Android ke liye fast Flutter Mobile Apps 2–3 weeks mein build karte hain. Aap kis tarah ki app banwana chahte hain, ya apna idea is 2-min Brief Form mein share kar dein: https://softnexasolution.com/brief";
         } else {
-            $aiReply = "We build high-performance mobile apps for iOS and Android using Flutter and native modules. Features include real-time push notifications, payment gateway integrations, and offline caching. Do you already have UI/wireframes, or should we design the prototype from scratch?";
+            $aiReply = "We build high-performance iOS and Android apps (Flutter) delivered in 2–3 weeks. Tell me a bit about your app concept, or share it in our 2-min Brief Form: https://softnexasolution.com/brief";
         }
     }
-    // 9. AI Agents & WhatsApp Bots
+    // 11. Web Apps & Portals
+    elseif ($isWeb) {
+        if ($lang === 'ur') {
+            $aiReply = "ہم 2 سے 3 ہفتوں میں تیز رفتار ویب سائٹس اور کسٹم ویب پورٹلز بناتے ہیں۔ آپ کس انڈسٹری کے لیے ویب سائٹ بنوانا چاہتے ہیں؟ ڈیموز: https://softnexasolution.com/demos";
+        } elseif ($lang === 'ro') {
+            $aiReply = "Hum 2–3 weeks mein custom Websites, SaaS Platforms aur Client Portals banate hain. Aap kis business ya industry ke liye banwana chahte hain? Live demos: https://softnexasolution.com/demos";
+        } else {
+            $aiReply = "We build fast, custom websites, SaaS platforms, and web portals in 2–3 weeks. What kind of business or workflow is this for? Live demos: https://softnexasolution.com/demos";
+        }
+    }
+    // 12. AI Agents & WhatsApp Bots
     elseif ($isAI) {
         if ($lang === 'ur') {
-            $aiReply = "ہم کسٹم اے آئی ایجنٹس، واٹس ایپ کسٹمر چیٹ بوٹس اور دستاویزات پڑھنے والے او سی آر سسٹمز بناتے ہیں جو آپ کا 80 فیصد روٹین کام خودکار کر دیتے ہیں۔ آپ کس پروسیس کو اے آئی کے ذریعے آٹومیٹ کرنا چاہتے ہیں؟";
+            $aiReply = "ہمارا 24/7 آفیشل واٹس ایپ اے آئی ایجنٹ اردو، رومن اردو اور انگلش میں فوری جواب دیتا ہے، وائس نوٹس سمجھتا ہے اور لیڈز خودکار سیو کرتا ہے۔ آپ کس کاروبار کے لیے چاہتے ہیں؟";
         } elseif ($lang === 'ro') {
-            $aiReply = "SoftNexa ke AI agents customer dealing, WhatsApp support, invoice reading (OCR), aur automated reporting ko 24/7 autonomously handle karte hain. Kya aapko WhatsApp sales bot chahiye ya internal company data par trained AI assistant?";
+            $aiReply = "Hamara 24/7 Official Meta WhatsApp AI Bot Roman Urdu, Urdu, English aur Voice Notes mein reply kar ke leads & orders capture karta hai. Aap kis business ke liye AI bot lagwana chahte hain?";
         } else {
-            $aiReply = "We engineer autonomous AI agents, WhatsApp business chatbots, and smart document extractors (OCR/PDF) that handle customer inquiries and data workflows 24/7. Are you looking for a customer-facing sales agent or internal document automation?";
+            $aiReply = "Our 24/7 Official Meta WhatsApp AI agents reply naturally in English & Urdu, understand voice notes, and capture qualified leads or orders automatically. What type of business would you like to automate?";
         }
     }
-    // 10. Direct Contact & WhatsApp
+    // 13. Direct Contact & WhatsApp (Requested explicitly)
     elseif ($isContact) {
         if ($lang === 'ur') {
-            $aiReply = "آپ ہم سے براہ راست آفیشل واٹس ایپ / کال پر رابطہ کر سکتے ہیں: +92 335 5556290 (ڈائریکٹ لنک: https://wa.me/923355556290) یا info@softnexasolution.com پر ای میل بھیج سکتے ہیں۔ ہماری ٹیم فوری رہنمائی کے لیے دستیاب ہے!";
+            $aiReply = "آپ ہم سے واٹس ایپ +92 335 5556290 (https://wa.me/923355556290) یا ڈائریکٹ کال +92 333 2321200 پر رابطہ کر سکتے ہیں، یا کال سے پہلے 2 منٹ کا بریف فارم پُر کر دیں: https://softnexasolution.com/brief";
         } elseif ($lang === 'ro') {
-            $aiReply = "Aap hum se direct official WhatsApp / Call par rabta kar sakte hain: +92 335 5556290 (Direct chat: https://wa.me/923355556290) ya info@softnexasolution.com par email bhej sakte hain. Hamari senior engineering team aapko foran response de gi!";
+            $aiReply = "Aap hum se WhatsApp +92 335 5556290 (https://wa.me/923355556290) ya Direct Call +92 333 2321200 par rabta kar sakte hain. Behtar preparation ke liye pehle yeh 2-min Brief Form fill kar dein: https://softnexasolution.com/brief";
         } else {
-            $aiReply = "You can reach our engineering leads directly on WhatsApp or phone at +92 335 5556290 (or click: https://wa.me/923355556290), or email us at info@softnexasolution.com. We're ready to discuss your project anytime!";
+            $aiReply = "You can reach the SoftNexa team on WhatsApp at +92 335 5556290 (https://wa.me/923355556290) or Direct Call at +92 333 2321200. For a tailored quote before we talk, feel free to fill our 2-min Brief Form: https://softnexasolution.com/brief";
         }
     }
-    // 11. Office Location & Meetings
+    // 14. Office Location & Meetings
     elseif ($isLocation) {
         if ($lang === 'ur') {
-            $aiReply = "سافٹ نیکسا کراچی، پاکستان میں واقع ہے، اور ہم امریکہ، برطانیہ، مشرق وسطیٰ اور پاکستان بھر کے کلائنٹس کو انٹرپرائز سافٹ ویئر سلوشنز فراہم کرتے ہیں۔ آپ ہم سے گوگل میٹ یا واٹس ایپ پر میٹنگ شیڈول کر سکتے ہیں!";
+            $aiReply = "سافٹ نیکسا کراچی، پاکستان میں واقع ہے اور ہم پاکستان، یو اے ای، سعودیہ، برطانیہ اور امریکہ کے کلائنٹس کے ساتھ کام کرتے ہیں۔ آپ https://softnexasolution.com/schedule پر 10 منٹ کی کال شیڈول کر سکتے ہیں!";
         } elseif ($lang === 'ro') {
-            $aiReply = "SoftNexa Karachi, Pakistan mein based hai. Hum locally Pakistan aur globally US, UK, UAE aur Saudi Arabia ke enterprise clients ko serve karte hain. Aap direct WhatsApp ya Google Meet call schedule kar sakte hain! Aap kis city/country se baat kar rahe hain?";
+            $aiReply = "SoftNexa Karachi, Pakistan mein based hai aur hum Pakistan, UAE, Saudi Arabia, UK & USA ke clients ko serve karte hain. Aap https://softnexasolution.com/schedule par Google Meet bhi book kar sakte hain — aap kis city se baat kar rahe hain?";
         } else {
-            $aiReply = "SoftNexa is based in Karachi, Pakistan, serving enterprise clients globally across the US, UK, Middle East, and Pakistan. We'd be delighted to schedule a quick Google Meet discovery call with you!";
+            $aiReply = "SoftNexa is based in Karachi, Pakistan, serving clients across Pakistan, UAE, Saudi Arabia, UK, and the US. You can book a quick 10-min Google Meet anytime at https://softnexasolution.com/schedule — which city are you joining from?";
         }
     }
-    // 11. Polite Greetings
+    // 15. Polite Greetings
     elseif ($isGreeting) {
         if ($lang === 'ur') {
-            $aiReply = "وعلیکم السلام! میں بالکل ٹھیک ہوں، شکریہ۔ میں سافٹ نیکسا کا اے آئی سلوشنز کنسلٹنٹ ہوں۔ ہم آپ کے کاروبار کے لیے کسٹم ای آر پی، موبائل ایپس، ویب پورٹلز اور اے آئی آٹومیشن تیار کرتے ہیں۔ آپ کس طرح کا سسٹم بنوانا چاہتے ہیں؟";
+            $aiReply = "وعلیکم السلام! سافٹ نیکسا میں خوش آمدید۔ آپ اپنے کاروبار کے لیے کیا بنوانا چاہتے ہیں (Website، Mobile App، ERP یا 24/7 WhatsApp AI Bot)؟";
         } elseif ($lang === 'ro') {
-            $aiReply = "Walaikum Assalam! Main theek hoon, shukriya. Main SoftNexa ka Solutions Consultant hoon. Hum businesses ke liye custom enterprise ERPs, scalable web apps, mobile apps aur AI automations design aur develop karte hain. Aap apne business ke liye kis tarah ka software build karna chahte hain?";
+            $aiReply = "Walaikum Assalam! SoftNexa Solutions mein khush aamdeed. Aap apne business ke liye kya banwana chahte hain — Website, E-Commerce Store, Custom ERP ya 24/7 WhatsApp AI Bot?";
         } else {
-            $aiReply = "Hello and welcome to SoftNexa! I am your AI Solutions Consultant. We architect custom business software, enterprise ERPs, high-performance web/mobile apps, and AI automations. Tell me about the workflow or problem you'd like to solve!";
+            $aiReply = "Hello and welcome to SoftNexa Solutions! What would you like to build for your business — a Website, Mobile App, Custom ERP, or 24/7 WhatsApp AI Bot?";
         }
     }
-    // 12. General Fallback
+    // 16. General Fallback
     else {
         if ($lang === 'ur') {
-            $aiReply = "یہ ایک بہترین پروجیکٹ لگ رہا ہے۔ سافٹ نیکسا آپ کے اس سسٹم کو کسٹم کوڈنگ اور ماڈرن ٹیکنالوجی کے ساتھ بنا سکتا ہے۔ اگر آپ چاہیں تو مفت اسکوپ کے لیے اپنا نام اور واٹس ایپ نمبر شیئر کر سکتے ہیں (اختیاری)، یا آپ مجھ سے مزید تفصیلات پوچھ سکتے ہیں۔";
+            $aiReply = "بہترین! ہماری سافٹ نیکسا ٹیم آپ کی ضرورت کے مطابق کسٹم سسٹم تیار کر سکتی ہے۔ کیا آپ اس کے فیچرز بتانا چاہیں گے یا 2 منٹ کا بریف فارم پُر کریں گے: https://softnexasolution.com/brief";
         } elseif ($lang === 'ro') {
-            $aiReply = "Yeh requirement boht promising hai! SoftNexa ki team isko modern cloud architecture aur sleek UI ke sath perfect tarike se build kar sakti hai. Agar aap chahein toh apna Name aur WhatsApp number ya Email share kar dein (optional) taake hum free 48-hour scope blueprint share karein, ya aap mujhse mazeed sawalat pooch sakte hain!";
+            $aiReply = "Samajh gaya! SoftNexa team isko aapki exact requirement ke mutabiq build kar sakti hai. Thori detail yahin share kar dein ya 2-min Brief Form fill kar dein taake hum scope & fixed quote bhej sakein: https://softnexasolution.com/brief";
         } else {
-            $aiReply = "This sounds like a high-impact initiative! SoftNexa can architect this with a modern, scalable cloud stack. If you would like an exact architectural roadmap, feel free to share your Name and WhatsApp or Email (totally optional), or feel free to ask me anything right here!";
+            $aiReply = "That sounds like a great project! Our SoftNexa team can scope and build this cleanly for you — tell me a bit more about what you need, or share it in our 2-min Brief Form: https://softnexasolution.com/brief";
         }
     }
 }
@@ -421,7 +601,7 @@ try {
                 try {
                     $custSubj = 'We Received Your Project Inquiry - SoftNexa Solutions';
                     $custHtml = render_customer_confirmation_email([
-                        'name'     => $leadName,
+                        'name'     => $notifyName,
                         'service'  => 'AI Solutions & Custom Software Architecture',
                         'timeline' => '24-48 Hours Scope Review',
                         'estimate' => '100% Fixed-Price Scope Blueprint',
@@ -504,7 +684,7 @@ try {
                 try {
                     $custSubj = 'We Received Your Project Inquiry - SoftNexa Solutions';
                     $custHtml = render_customer_confirmation_email([
-                        'name'     => $leadName,
+                        'name'     => $notifyName,
                         'service'  => 'AI Solutions & Custom Software Architecture',
                         'timeline' => '24-48 Hours Scope Review',
                         'estimate' => '100% Fixed-Price Scope Blueprint',
@@ -526,11 +706,11 @@ try {
 // Recommended quick replies based on context
 $quickReplies = [];
 if ($lang === 'ur') {
-    $quickReplies = ['کسٹم ای آر پی کی معلومات', 'موبائل ایپ بنوانی ہے', 'قیمت اور کوٹیشن', 'انجینئر سے بات کریں'];
+    $quickReplies = ['54 لائیو ڈیموز دیکھیں', '24/7 واٹس ایپ اے آئی بوٹ', 'قیمت اور کوٹیشن', '2 منٹ بریف فارم'];
 } elseif ($lang === 'ro') {
-    $quickReplies = ['Custom ERP details', 'Mobile App banwani hai', 'Pricing & Quote', 'Office kahan hai?'];
+    $quickReplies = ['54 Live Demos dekhein', '24/7 WhatsApp AI Bot', 'Pricing & Quote', '2-Min Brief Form'];
 } else {
-    $quickReplies = ['Custom ERP & CRM', 'Mobile App Development', 'Fixed-Price Quote', 'Timeline & Process'];
+    $quickReplies = ['Explore 54 Live Demos', '24/7 WhatsApp AI Bot', 'How Pricing Works', 'Fill 2-Min Project Brief'];
 }
 
 json_out([

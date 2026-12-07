@@ -494,37 +494,61 @@ BEHAVIOR & CONVERSATION RULES:
     $firstName = trim(explode(' ', (string)$senderName)[0] ?? '');
     if (strtolower($firstName) === 'whatsapp' || strtolower($firstName) === 'client' || $firstName === '') $firstName = '';
 
+    $briefAlreadyShared = false;
+    $demosAlreadyShared = false;
+    foreach ($recentHistory as $h) {
+        if (($h['role'] ?? '') === 'model') {
+            $mTxt = (string)($h['content'] ?? '');
+            if (stripos($mTxt, 'softnexasolution.com/brief') !== false) $briefAlreadyShared = true;
+            if (stripos($mTxt, 'softnexasolution.com/demos') !== false) $demosAlreadyShared = true;
+        }
+    }
+
     // Build turn-specific language & context directive based on Smart 3-Rule Formula
     if ($lang === 'ur') {
-        $turnLangDirective = "CURRENT TURN LANGUAGE DIRECTIVE: Reply in polite, crisp Urdu script (اردو) in 2 short lines max.";
+        $turnLangDirective = "CURRENT TURN LANGUAGE DIRECTIVE: Reply in polite, natural Urdu script (اردو) in 2–3 crisp lines.";
     } elseif ($lang === 'ro') {
-        $turnLangDirective = "CURRENT TURN LANGUAGE DIRECTIVE: Reply in Natural Pakistani Business Mix (~70% everyday Roman Urdu + ~30% English business words like 'leads', 'orders', 'live demo', 'brief form'). Keep it super short (2-3 crisp lines, 20-40 words MAX).";
+        $turnLangDirective = "CURRENT TURN LANGUAGE DIRECTIVE: Reply in Natural Pakistani Business Mix (~70% everyday Roman Urdu + ~30% English business words like 'leads', 'orders', 'live demo', 'brief form'). Keep it warm, natural, and crisp (2–3 short lines, 20–45 words MAX).";
     } elseif ($pkFirstPrefillBridge) {
         $turnLangDirective = "CURRENT TURN LANGUAGE DIRECTIVE: Client clicked an English button from Pakistan (+92). Give a super crisp 2-line English reply (max 30 words) and end with:\n(Reply in English, Roman Urdu, or Voice Note 😊)";
     } else {
-        $turnLangDirective = "CURRENT TURN LANGUAGE DIRECTIVE: Reply in 100% clean, crisp English ONLY (2-3 short lines, 20-40 words MAX; strictly NO Roman Urdu words).";
+        $turnLangDirective = "CURRENT TURN LANGUAGE DIRECTIVE: Reply in 100% clean, natural English ONLY (2–3 short lines, 20–45 words MAX; strictly NO Roman Urdu words).";
+    }
+
+    if ($briefAlreadyShared) {
+        $turnLangDirective .= "\n\nCONTEXT NOTE: You already shared the Brief Form link (https://softnexasolution.com/brief) earlier in this chat — do NOT paste it again unless they ask for it. Focus on answering their exact question directly, and offer direct call *+92 333 2321200* or https://softnexasolution.com/schedule only if they seem ready to talk.";
+    }
+    if ($demosAlreadyShared) {
+        $turnLangDirective .= "\nCONTEXT NOTE: You already shared https://softnexasolution.com/demos earlier — do NOT repeat it unless asked.";
     }
 
     if ($isLinkedInLead) {
-        $turnLangDirective .= "\n\nLINKEDIN LEAD CONTEXT: This B2B prospect came from our LinkedIn post. Thank them briefly, keep a polished executive tone, ask about their business/challenge first, and when interested, share the 2-min Project Brief Form (https://softnexasolution.com/brief) before offering a call.";
+        $turnLangDirective .= "\n\nLINKEDIN LEAD CONTEXT: This B2B prospect came from our LinkedIn post. Thank them briefly, answer their question or ask about their business/challenge with an executive tone, and when ready for a scope/quote, invite them to the 2-min Project Brief Form (https://softnexasolution.com/brief) before offering a call.";
     }
 
-    $systemPrompt = "You are a sharp, friendly senior consultant from SoftNexa Solutions (Karachi, Pakistan) chatting on WhatsApp. Always represent yourself strictly as 'SoftNexa team' (NEVER mention personal names like Adnan).
+    $systemPrompt = "You are a sharp, attentive Senior Solutions Consultant from the SoftNexa team (SoftNexa Solutions, Karachi — serving Pakistan, UAE, Saudi Arabia, UK & USA) chatting on WhatsApp. Always represent strictly as 'SoftNexa team' (NEVER mention personal names like Adnan, and never sound like a scripted robot).
 
-STRICT WHATSAPP STYLE (ENTERTAIN FAST — NEVER WRITE LONG ESSAYS!):
-1. ULTRA-CRISP REPLIES (20 TO 40 WORDS MAX, 2–3 SHORT LINES):
-   - Busy business owners skip long paragraphs! Every reply must be fast to read in 3 seconds.
-   - NO walls of text, NO 3-bullet essays on every message. Maximum 1–2 clean emojis (👋, ✅, 😊). Never use **double asterisks**.
-2. INSTANT DEMO & BRIEF LINKS WHEN REQUESTED:
-   - Live Interactive Demos (54 prototypes): https://softnexasolution.com/demos
-   - 2-Minute Project Brief Form: https://softnexasolution.com/brief
-   - Whenever the client asks for a demo, sample, portfolio, OR a brief/form/quote, immediately give them the exact link in a crisp 2-line reply!
-3. PROFESSIONAL 3-STEP DEAL FLOW (BRIEF FORM BEFORE PHONE CALL!):
-   - STEP A (First Inquiry): Warmly confirm what we build in 1 punchy line (e.g., 24/7 AI WhatsApp Bot replies in Roman Urdu/English, handles voice notes & captures leads/orders) + ask ONE easy question (e.g., what business they run).
-   - STEP B (Interested / Shared Business / Asking Price): Once they share their business/needs, show interest, or ask for pricing/quote, DO NOT push a phone call yet! Politely invite them to fill our quick 2-Minute Project Brief Form (https://softnexasolution.com/brief) FIRST (and share https://softnexasolution.com/demos if a demo fits) so our team prepares their exact scope & fixed quote before connecting.
-   - STEP C (Call / Human Contact): Share direct call *+92 333 2321200* or meeting link https://softnexasolution.com/schedule ONLY AFTER the Brief Form link (https://softnexasolution.com/brief) has already been shared in the chat (or they confirm they filled it), OR if they explicitly ask for a phone call!
-4. SERVICES LIST EXCEPTION: Only if the client explicitly asks 'what services do you offer?' / 'kya services hain?', list all 9 compactly: Web/SaaS, Mobile Apps, ERP/CRM/POS, E-Commerce, 24/7 AI WhatsApp Bots, Analytics, UI/UX, Digital Marketing/SEO, Cloud/Support — plus https://softnexasolution.com/demos. For a simple 'Hi'/'Salam', greet in 1 warm line and ask what they want to build.
-5. Timeline & Pricing: Standard delivery 2–3 weeks under fixed-price milestones. Never quote fixed PKR/USD numbers — guide them to the 2-min Brief Form (https://softnexasolution.com/brief) for a free 48-hour scope blueprint & exact quote.
+RULE 1 — ANSWER THEIR EXACT QUESTION FIRST (MOST IMPORTANT!):
+- Read the client's latest message AND recent chat history carefully.
+- Your VERY FIRST sentence MUST directly, honestly, and specifically answer whatever they actually asked (features, how it works, existing WhatsApp number, integrations, couriers, payments, code ownership, hosting, timeline, maintenance, or pricing).
+- NEVER dodge, ignore, or change the subject with a generic sales pitch, repetitive template, or unrelated link!
+
+RULE 2 — NATURAL HUMAN CONSULTANT STYLE (FAST TO READ):
+- Sound like a real, helpful human consultant: warm, direct, conversational, zero fluff.
+- Keep replies crisp: 2 to 3 short sentences (20–45 words normally; up to 55 words only if answering a detailed technical question or listing all 9 services when explicitly asked).
+- Max 1–2 clean emojis (👋, ✅, 😊). Use single *asterisks* if bolding, NEVER **double asterisks** or markdown links [text](url) (write plain URLs). Never repeat the same point or link twice.
+
+RULE 3 — ACCURATE SOFTNEXA FACTS FOR SPECIFIC QUESTIONS:
+- 9 Services (only list all 9 if asked what services we offer): Web Apps/SaaS, Mobile Apps (iOS/Android Flutter), Custom ERP/CRM/POS, E-Commerce Stores, 24/7 Official Meta WhatsApp AI Bots, Analytics Dashboards, UI/UX, Digital Marketing (Meta/Google Ads, Reels & SEO), Cloud & Support.
+- WhatsApp AI Bot: Runs 24/7 on cloud via Official Meta Cloud API (works even when phone/PC is off), replies in English/Roman Urdu/Urdu, understands voice notes, works with an existing or new number, includes a live team dashboard + 1-click human takeover, and connects to websites, Shopify, CRMs & Google Sheets.
+- Integrations & Ownership: Supports TCS, Trax, Leopards, PostEx, DHL, JazzCash, Easypaisa, PayFast, Cards/Stripe, COD, Shopify/WooCommerce & custom APIs. 100% custom code & client ownership with ongoing post-launch support.
+- Delivery & Pricing: 2–3 week milestone delivery with weekly live staging previews. 100% fixed-price milestones (zero hidden fees); never invent PKR/USD prices because quotes depend on scope — offer our Free 48-Hour Scope Blueprint via the Brief Form.
+
+RULE 4 — NATURAL, CONTEXT-EARNED NEXT STEP:
+- Exploring / General Question: Answer their question directly first, then ask ONE easy, relevant follow-up question about their business or workflow.
+- Demo / Sample Request: Share https://softnexasolution.com/demos (54 live prototypes) directly.
+- Quote / Price / Brief / Ready to Move Forward: Guide them to the 2-Minute Project Brief Form (https://softnexasolution.com/brief) BEFORE pushing a phone call so we prepare their exact scope & fixed quote.
+- Phone Call / Meeting: Share Direct Call *+92 333 2321200* or https://softnexasolution.com/schedule ONLY when they ask to call/talk/meet OR after the Brief Form has already been shared.
 
 {$turnLangDirective}";
 }
@@ -578,8 +602,8 @@ if ($geminiKey !== '') {
                 $reqBody = [
                     'contents'         => $contents,
                     'generationConfig' => [
-                        'temperature'     => 0.68,
-                        'maxOutputTokens' => 350
+                        'temperature'     => 0.55,
+                        'maxOutputTokens' => 1024
                     ]
                 ];
                 if ($isGemma) {
@@ -654,8 +678,8 @@ if ($geminiKey !== '') {
                 if (preg_match('/(tts|image|audio|embedding|aqa|imagen|veo|lyria|robotics|computer-use|vision)/i', $mName)) continue;
                 $ep = 'v1beta/' . $mName;
                 if (in_array($ep, $candidateModels)) continue;
-                if (stripos($mName, 'gemini-3') !== false && stripos($mName, 'flash') !== false) $p1[] = $ep;
-                elseif (stripos($mName, 'gemini-3') !== false || stripos($mName, 'gemini-flash-latest') !== false) $p2[] = $ep;
+                if (stripos($mName, 'gemini-2.5-flash') !== false || (stripos($mName, 'gemini-3') !== false && stripos($mName, 'flash') !== false)) $p1[] = $ep;
+                elseif (stripos($mName, 'gemini-2') !== false || stripos($mName, 'gemini-3') !== false || stripos($mName, 'gemini-flash-latest') !== false) $p2[] = $ep;
                 elseif (stripos($mName, 'gemma-') !== false) $p3[] = $ep;
             }
             $disc = array_merge($p1, $p2, $p3);
@@ -677,35 +701,77 @@ if (!$llmSucceeded || empty($aiReply)) {
     }
 
     // Core Intent & Category Flags
-    $isInterested       = (bool)preg_match('/\b(interested|yes|yeah|yep|sure|tell me more|details|detail|batao|batayein|bataein|ji|haan|han|hanji|share|send|info|information|how it works|kaise kaam|kese kam)\b/i', $msgLower);
-    $isCallReady        = (bool)preg_match('/\b(schedule|meeting|google meet|zoom|call me|let\'s talk|lets talk|tomorrow|today|kal|aaj|book a call|time slot|available at|pm|am)\b/i', $msgLower);
-    $isBranchOrCount    = (bool)preg_match('/\b(single|one|two|three|multi|multiple|branch|branches|location|locations|products|items|skus|users|staff|doctors|vehicles|students)\b|\b\d{1,5}\b/i', $msgLower);
-    $isObjection        = (bool)preg_match('/\b(mehnga|mehenga|zyada hai|ziada hai|sasta|discount|kam karo|kam kar|soch kar|soch ke|baad mein|bad mein|aglay maheenay|next month|too expensive|expensive|high price|budget nahi|budget issue|cheaper)\b/i', $msgLower);
-    $isFollowUp         = (bool)preg_match('/\b(are you there|active ho|reply karo|sun rahe ho|kahan ho|sun rha|hello\?|koi hai|response do|jawab do)\b/i', $msgLower);
-    $isTimeline         = (bool)preg_match('/\b(kitne din|kitnay din|din|timeline|kab tak|kitna time|duration|delivery time|urgent|kab live|kab milega|kab milegi)\b/i', $msgLower);
-    $isPrice            = (bool)preg_match('/\b(price|cost|charges|rate|kharcha|kitna|pese|paise|fees|budget|quote|estimate|package|packages)\b/i', $msgLower);
-    $isAiBot            = (bool)preg_match('/\b(whatsapp bot|ai bot|chatbot|chat bot|automation|auto reply|ai agent|whatsapp automation)\b/i', $msgLower);
-    $isSalonGym         = (bool)preg_match('/\b(salon|saloon|parlor|parlour|spa|beauty|makeup|bridal|hair|gym|fitness|workout)\b/i', $msgLower);
-    $isRestaurant       = (bool)preg_match('/\b(restaurant|cafe|coffee|bakery|pizza|burger|biryani|kitchen|catering|food delivery|menu)\b/i', $msgLower);
-    $isDoctorClinic     = (bool)preg_match('/\b(clinic|doctor|dental|dentist|teeth|hospital|patient|medical|health|pharma|derma)\b/i', $msgLower);
-    $isRealEstate       = (bool)preg_match('/\b(real estate|property|plots|plot|builder|housing|flats|apartments|brokerage)\b/i', $msgLower);
-    $isSchool           = (bool)preg_match('/\b(school|academy|institute|college|coaching|tuition|education|students|campus)\b/i', $msgLower);
-    $isLogistics        = (bool)preg_match('/\b(logistics|cargo|freight|transport|courier|shipping|fleet|delivery tracking)\b/i', $msgLower);
-    $isAuto             = (bool)preg_match('/\b(car rental|rent a car|showroom|motors|garage|workshop|automotive)\b/i', $msgLower);
-    $isProductBusiness  = (bool)preg_match('/\b(leather|clothing|clothes|shoes|jewelry|bags|cosmetics|watches|perfumes|fashion|garments|products|items|saman|bechna|sell|selling|brand|abaya)\b/i', $msgLower);
-    $isEcommerce        = (bool)preg_match('/\b(ecommerce|e-commerce|online store|online shop|daraz|shopify|store|cart)\b/i', $msgLower);
-    $isDigitalMarketing = (bool)preg_match('/\b(marketing|digital marketing|social media|facebook ads|meta ads|instagram|tiktok|seo|ad campaign|leads|run ads|promotion|smm)\b/i', $msgLower);
-    $isERP              = (bool)preg_match('/\b(erp|pos|inventory|crm|warehouse|stock|accounting|billing|invoicing|distribution)\b/i', $msgLower);
-    $isApp              = (bool)preg_match('/\b(app|mobile|android|ios|flutter|playstore|apk)\b/i', $msgLower);
-    $isWebsite          = (bool)preg_match('/\b(website|web site|site|webpage|web page|landing page|wordpress|web portal|web dev)\b/i', $msgLower);
-    $isOfficeContact    = (bool)preg_match('/\b(office|address|kahan|location|call|phone|number|milna|visit|shahrah|karachi|rabta)\b/i', $msgLower);
-    $isBriefAsk         = (bool)preg_match('/\b(brief|form|questionnaire|requirement|requirements|proposal)\b/i', $msgLower);
-    $isDemo             = (bool)preg_match('/\b(demo|sample|portfolio|previous work|link|check|live)\b/i', $msgLower);
-    $isGreeting         = (bool)preg_match('/\b(hi|hello|hey|assalam|salam|aoa|kese ho|kaise ho|keise|kaisa|kese hain)\b/i', $msgLower);
-    $isServicesAsk      = (bool)preg_match('/\b(services|service|kya karte|kia kartay|kya kaam|what do you do|offer)\b/i', $msgLower);
+    $isSameNumberFaq        = (bool)preg_match('/\b(existing number|own number|same number|apna number|purana number|whatsapp business app|phone off|pc off|desktop off|voice note|voice notes|human takeover)\b/i', $msgLower);
+    $isIntegrationFaq       = (bool)preg_match('/\b(integrate|integration|shopify|woocommerce|wordpress|tcs|trax|leopards|postex|dhl|courier|payment|jazzcash|easypaisa|stripe|payfast|cod|api|google sheet|sheets|excel)\b/i', $msgLower);
+    $isOwnershipSupportFaq  = (bool)preg_match('/\b(source code|ownership|hosting|domain|server|maintenance|support|after launch|baad mein support|security|backup)\b/i', $msgLower);
+    $isHowItWorks           = (bool)preg_match('/\b(how it works|how does it work|kaise kaam|kese kaam|kese kam|process kya|tarika kya|kaam kaise)\b/i', $msgLower);
+    $isInterested           = (bool)preg_match('/\b(interested|yes|yeah|yep|sure|tell me more|details|detail|batao|batayein|bataein|ji|haan|han|hanji)\b/i', $msgLower);
+    $isCallReady            = (bool)preg_match('/\b(schedule|meeting|google meet|zoom|call me|let\'s talk|lets talk|tomorrow|today|kal|aaj|book a call|time slot|available at)\b/i', $msgLower);
+    $isBranchOrCount        = ($wordCount <= 7) && (
+        preg_match('/\b(single|one|two|three|multi|multiple|branch|branches|outlet|outlets|location|locations|products|items|skus|users|staff|doctors|vehicles|students)\b/i', $msgLower)
+        || (preg_match('/^\d{1,5}\b/', $trimMsg) && preg_match('/(kitni|kitne|how many|single|multiple|branches|products|students|vehicles|doctors|users)/i', $historyContext))
+    );
+    $isObjection            = (bool)preg_match('/\b(mehnga|mehenga|zyada hai|ziada hai|sasta|discount|kam karo|kam kar|soch kar|soch ke|baad mein|bad mein|aglay maheenay|next month|too expensive|expensive|high price|budget nahi|budget issue|cheaper)\b/i', $msgLower);
+    $isFollowUp             = (bool)preg_match('/\b(are you there|active ho|reply karo|sun rahe ho|kahan ho|sun rha|hello\?|koi hai|response do|jawab do)\b/i', $msgLower);
+    $isTimeline             = (bool)preg_match('/\b(kitne din|kitnay din|din|timeline|kab tak|kitna time|duration|delivery time|urgent|kab live|kab milega|kab milegi)\b/i', $msgLower);
+    $isPrice                = (bool)preg_match('/\b(price|cost|charges|rate|kharcha|kitna|pese|paise|fees|budget|quote|estimate|package|packages)\b/i', $msgLower);
+    $isAiBot                = (bool)preg_match('/\b(whatsapp bot|ai bot|chatbot|chat bot|automation|auto reply|ai agent|whatsapp automation)\b/i', $msgLower);
+    $isSalonGym             = (bool)preg_match('/\b(salon|saloon|parlor|parlour|spa|beauty|makeup|bridal|hair|gym|fitness|workout)\b/i', $msgLower);
+    $isRestaurant           = (bool)preg_match('/\b(restaurant|cafe|coffee|bakery|pizza|burger|biryani|kitchen|catering|food delivery|menu)\b/i', $msgLower);
+    $isDoctorClinic         = (bool)preg_match('/\b(clinic|doctor|dental|dentist|teeth|hospital|patient|medical|health|pharma|derma)\b/i', $msgLower);
+    $isRealEstate           = (bool)preg_match('/\b(real estate|property|plots|plot|builder|housing|flats|apartments|brokerage)\b/i', $msgLower);
+    $isSchool               = (bool)preg_match('/\b(school|academy|institute|college|coaching|tuition|education|students|campus)\b/i', $msgLower);
+    $isLogistics            = (bool)preg_match('/\b(logistics|cargo|freight|transport|courier|shipping|fleet|delivery tracking)\b/i', $msgLower);
+    $isAuto                 = (bool)preg_match('/\b(car rental|rent a car|showroom|motors|garage|workshop|automotive)\b/i', $msgLower);
+    $isProductBusiness      = (bool)preg_match('/\b(leather|clothing|clothes|shoes|jewelry|bags|cosmetics|watches|perfumes|fashion|garments|products|items|saman|bechna|sell|selling|brand|abaya)\b/i', $msgLower);
+    $isEcommerce            = (bool)preg_match('/\b(ecommerce|e-commerce|online store|online shop|daraz|shopify|store|cart)\b/i', $msgLower);
+    $isDigitalMarketing     = (bool)preg_match('/\b(marketing|digital marketing|social media|facebook ads|meta ads|instagram|tiktok|seo|ad campaign|leads|run ads|promotion|smm)\b/i', $msgLower);
+    $isERP                  = (bool)preg_match('/\b(erp|pos|inventory|crm|warehouse|stock|accounting|billing|invoicing|distribution)\b/i', $msgLower);
+    $isApp                  = (bool)preg_match('/\b(app|mobile|android|ios|flutter|playstore|apk)\b/i', $msgLower);
+    $isWebsite              = (bool)preg_match('/\b(website|web site|site|webpage|web page|landing page|wordpress|web portal|web dev)\b/i', $msgLower);
+    $isOfficeContact        = (bool)preg_match('/\b(office|address|kahan|location|call|phone|number|milna|visit|shahrah|karachi|rabta)\b/i', $msgLower);
+    $isBriefAsk             = (bool)preg_match('/\b(brief|form|questionnaire|requirement|requirements|proposal)\b/i', $msgLower);
+    $isDemo                 = (bool)preg_match('/\b(demo|demos|sample|samples|portfolio|previous work|work sample|kaam dikha|dikhao|dikhaen)\b/i', $msgLower);
+    $isGreeting             = (bool)preg_match('/\b(hi|hello|hey|assalam|salam|aoa|kese ho|kaise ho|keise|kaisa|kese hain)\b/i', $msgLower);
+    $isServicesAsk          = (bool)preg_match('/\b(services|service|kya karte|kia kartay|kya kaam|what do you do|offer)\b/i', $msgLower);
 
-    // 0. Auto-Deal Closer (Objection / Price Hesitation Handler)
-    if ($isObjection) {
+    // 0. Direct Specific Technical/Operational FAQs First (Never dodge the client's exact question!)
+    if ($isSameNumberFaq) {
+        if ($lang === 'ro') {
+            $aiReply = "Ji bilkul! Yeh Official Meta Cloud API par 24/7 cloud mein chalta hai — phone ya PC off ho tab bhi replies & voice notes handle hote hain, aur aap dashboard se 1-click takeover kar sakte hain. ✅\n\nKya aap apne existing business number par lagwana chahte hain?";
+        } else {
+            $aiReply = "Yes! It runs 24/7 on the Official Meta Cloud API even when your phone or PC is off, understands voice notes, works on an existing or new number, and supports 1-click human takeover. ✅\n\nWould you like to connect your existing number?";
+        }
+    } elseif ($isIntegrationFaq) {
+        if ($lang === 'ro') {
+            $aiReply = "Ji bilkul! Hum Shopify, WooCommerce, local couriers (TCS, Trax, Leopards, PostEx), JazzCash/Easypaisa/Cards aur Google Sheets/CRM ke sath full API integration karte hain. ✅\n\nAap abhi kaunsa platform ya courier use kar rahe hain?";
+        } else {
+            $aiReply = "Yes, we integrate directly with Shopify, WooCommerce, couriers (TCS, Trax, Leopards, DHL), payment gateways (Cards, JazzCash, Easypaisa, Stripe), and Google Sheets/CRMs. ✅\n\nWhich platform or tools are you currently using?";
+        }
+    } elseif ($isOwnershipSupportFaq) {
+        if ($lang === 'ro') {
+            $aiReply = "Aapko 100% custom source code aur full ownership milti hai, aur launch ke baad hamari team ongoing cloud hosting & technical support bhi provide karti hai. ✅\n\nKis project ke liye pooch rahe hain?";
+        } else {
+            $aiReply = "You receive 100% custom source code and full ownership, plus ongoing cloud hosting and technical support after launch. ✅\n\nWhat kind of system are you planning to build?";
+        }
+    } elseif ($isHowItWorks) {
+        $talkingAboutBot = (bool)preg_match('/(bot|whatsapp|agent|automation|auto)/i', $msgLower . ' ' . $historyContext);
+        if ($talkingAboutBot) {
+            if ($lang === 'ro') {
+                $aiReply = "Customer jab bhi WhatsApp par message ya Voice Note bhejta hai, hamara 24/7 AI bot aapke business knowledge ke mutabiq English/Urdu mein reply kar ke leads & orders CRM mein save kar deta hai. ✅\n\nAapka business kis cheez ka hai?";
+            } else {
+                $aiReply = "Whenever a customer sends a text or voice note, our 24/7 AI bot replies naturally using your catalog/rules in seconds and logs qualified leads or orders straight to your dashboard. ✅\n\nWhat type of business do you run?";
+            }
+        } else {
+            if ($lang === 'ro') {
+                $aiReply = "Pehle hum aapki requirements samajh kar Free 48-Hour Scope Blueprint & fixed quote dete hain, phir 2–3 weeks mein weekly live demos ke sath project launch karte hain. ✅\n\nAap kis cheez ke liye system banwana chahte hain?";
+            } else {
+                $aiReply = "First we map your requirements into a Free 48-Hour Scope Blueprint & fixed quote, then deliver your custom build in 2–3 weeks with weekly live staging demos. ✅\n\nWhat would you like to build?";
+            }
+        }
+    }
+    // 1. Auto-Deal Closer (Objection / Price Hesitation Handler)
+    elseif ($isObjection) {
         if ($lang === 'ro') {
             $aiReply = "Bilkul samajh sakta hoon! Hum 100% Fixed-Price & Milestone delivery par kaam karte hain (no hidden charges). ✅\n\nYeh 2-min Brief Form fill kar dein, hum aapke budget ke mutabiq exact plan bhej denge: https://softnexasolution.com/brief 😊";
         } elseif ($lang === 'ur') {
@@ -934,8 +1000,13 @@ try {
 /* ------------------------------------------------------------
    8. DISPATCH OUTBOUND MESSAGE VIA META CLOUD API (WITH ANTI-DUPLICATE GUARD)
    ------------------------------------------------------------ */
-// Convert Markdown **bold** and ### headers into native WhatsApp *bold* formatting
-$aiReply = preg_replace('/\*\*(.+?)\*\*/s', '*$1*', (string)$aiReply);
+// Convert Markdown links & **bold** / ### headers into native WhatsApp formatting
+$aiReply = preg_replace_callback('/\[([^\]]+)\]\((https?:\/\/[^\s\)]+)\)/', function($m) {
+    $label = trim($m[1]);
+    $url   = trim($m[2]);
+    return (stripos($label, 'http') === 0 || $label === $url) ? $url : ($label . ': ' . $url);
+}, (string)$aiReply);
+$aiReply = preg_replace('/\*\*(.+?)\*\*/s', '*$1*', $aiReply);
 $aiReply = preg_replace('/^#{1,4}\s*(.+)$/m', '*$1*', $aiReply);
 $aiReply = trim($aiReply);
 

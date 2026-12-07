@@ -9011,6 +9011,19 @@ if(matchMedia('(pointer:fine)').matches && !reduce){
     s = s.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
     s = s.replace(/\*(.*?)\*/g, '<em>$1</em>');
     s = s.replace(/\`([^\`]+)\`/g, '<code style="background:rgba(255,255,255,.1);padding:2px 5px;border-radius:4px">$1</code>');
+    s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s<)]+)\)|(https?:\/\/[^\s<]+)/g, function(m, label, mdUrl, rawUrl){
+      if(mdUrl){
+        var safeMd = mdUrl.replace(/"/g, '&quot;');
+        return '<a href="' + safeMd + '" target="_blank" rel="noopener" style="color:#38bdf8;text-decoration:underline;font-weight:500">' + label + '</a>';
+      }
+      var trail = '';
+      var url = rawUrl;
+      var pm = url.match(/[.,)!?;:]+$/);
+      if(pm){ trail = pm[0]; url = url.slice(0, -trail.length); }
+      if(!url) return m;
+      var safeUrl = url.replace(/"/g, '&quot;');
+      return '<a href="' + safeUrl + '" target="_blank" rel="noopener" style="color:#38bdf8;text-decoration:underline;font-weight:500">' + url + '</a>' + trail;
+    });
     s = s.replace(/\n\n/g, '</p><p>');
     s = s.replace(/\n/g, '<br>');
     return '<p>' + s + '</p>';
