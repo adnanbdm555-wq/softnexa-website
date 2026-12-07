@@ -954,6 +954,14 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && csrf_ok()) {
         } else {
             $runError = $pubRes['message'];
         }
+    } elseif ($action === 'publish_li_only') {
+        $rid = (int)($_POST['reel_id'] ?? 0);
+        $liOnlyRes = publish_reel_linkedin_only($rid);
+        if (!empty($liOnlyRes['ok'])) {
+            $runNotice = $liOnlyRes['message'];
+        } else {
+            $runError = $liOnlyRes['message'];
+        }
     } elseif ($action === 'requeue_reel') {
         $rid = (int)($_POST['reel_id'] ?? 0);
         if ($rid > 0) {
@@ -1591,6 +1599,14 @@ $wdLast   = setting('seo_watchdog_last_run', 'Not run yet');
                 <button type="submit" class="btn sm" style="padding:3px 8px;font-size:.72rem;background:linear-gradient(135deg,#1877F2,#0A66C2);color:#fff;border:0">🚀 Post This</button>
               </form>
             <?php else: ?>
+              <?php if (empty($rq['li_post_id']) && $liAccessToken !== ''): ?>
+                <form method="post" style="display:inline">
+                  <input type="hidden" name="csrf" value="<?= e(csrf()) ?>">
+                  <input type="hidden" name="action" value="publish_li_only">
+                  <input type="hidden" name="reel_id" value="<?= (int)$rq['id'] ?>">
+                  <button type="submit" class="btn sm" style="padding:3px 8px;font-size:.72rem;background:#0A66C2;color:#fff;border:0">💼 Post LI</button>
+                </form>
+              <?php endif; ?>
               <form method="post" style="display:inline">
                 <input type="hidden" name="csrf" value="<?= e(csrf()) ?>">
                 <input type="hidden" name="action" value="requeue_reel">

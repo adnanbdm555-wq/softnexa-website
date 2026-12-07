@@ -128,6 +128,14 @@ function escape_linkedin_little_text($text) {
     $text = str_replace('softnexasolution.com/#/demos', 'softnexasolution.com/demos', $text);
     $text = str_replace('softnexasolution.com/#/schedule', 'softnexasolution.com/schedule', $text);
 
+    // Temporarily protect URLs so '_' or '~' or special chars in links are never escaped
+    $urls = [];
+    $text = preg_replace_callback('/https?:\/\/[^\s\)\]\}<>]+/iu', function ($m) use (&$urls) {
+        $idx = count($urls);
+        $urls[$idx] = $m[0];
+        return '@@LIURL' . $idx . '@@';
+    }, $text);
+
     // Temporarily protect valid #Hashtags (e.g. #SoftNexa) with tokens
     $hashtags = [];
     $text = preg_replace_callback('/(^|\s)(#[A-Za-z][A-Za-z0-9_]{1,49})\b/u', function ($m) use (&$hashtags) {
@@ -139,11 +147,14 @@ function escape_linkedin_little_text($text) {
     // Escape LinkedIn Little Text reserved characters: \ | { } @ [ ] ( ) < > # * _ ~
     $text = preg_replace('/([\\\\|\{\}@\[\]\(\)<>#\*_~])/u', '\\\\$1', $text);
 
-    // Restore clean #Hashtags
+    // Restore clean #Hashtags & URLs
     foreach ($hashtags as $idx => $tag) {
         $text = str_replace('@@LIHASH' . $idx . '@@', $tag, $text);
     }
-    return $text;
+    foreach ($urls as $idx => $u) {
+        $text = str_replace('@@LIURL' . $idx . '@@', $u, $text);
+    }
+    return mb_substr($text, 0, 2900);
 }
 
 function meta_http_request($url, $method = 'GET', $postFields = null, $extraHeaders = [], $timeout = 45) {
@@ -358,9 +369,9 @@ function load_reel_video_bytes($videoUrl) {
 }
 
 /**
- * Publishes an MP4 video to LinkedIn (Personal Profile or Company Page) via Official REST Videos + Posts API
+ * Step A: Starts LinkedIn video upload (initialize + PUT chunks + finalize) so LinkedIn transcodes in parallel
  */
-function publish_video_to_linkedin($videoUrl, $title, $commentary) {
+function linkedin_start_video_upload($videoUrl) {
     $accessToken = maybe_refresh_linkedin_token();
     if ($accessToken === '') {
         return ['ok' => false, 'skipped' => true, 'error' => 'LinkedIn token not configured'];
@@ -373,7 +384,6 @@ function publish_video_to_linkedin($videoUrl, $title, $commentary) {
     }
     $authorUrn = $authorRes['urn'];
 
-    // Load binary MP4 bytes
     $vidData = load_reel_video_bytes($videoUrl);
     if (empty($vidData['ok'])) {
         return ['ok' => false, 'error' => 'LI File: ' . $vidData['error']];
@@ -381,10 +391,10 @@ function publish_video_to_linkedin($videoUrl, $title, $commentary) {
     $videoBytes = $vidData['bytes'];
     $fileSize   = strlen($videoBytes);
 
-    // Determine active Linkedin-Version (auto-discovers & caches valid active YYYYMM version)
-    $versions = array_values(array_unique(array_filter([
-        trim((string)setting('li_api_version', '')),
-        '202604', '202601', '202511', '202509', '202506', '202504', '202610'
+    $cachedVer = trim((string)setting('li_api_version', ''));
+    $versions  = array_values(array_unique(array_filter([
+        $cachedVer,
+        '202604', '202601', '202511', '202509', '202506', '202504'
     ])));
 
     $activeVersion = '';
@@ -410,16 +420,21 @@ function publish_video_to_linkedin($videoUrl, $title, $commentary) {
         if ($initRes['code'] >= 200 && $initRes['code'] < 300 && !empty($initRes['json']['value']['video'])) {
             $activeVersion = $ver;
             $initVal       = $initRes['json']['value'];
-            set_setting('li_api_version', $ver);
+            if ($ver !== $cachedVer) {
+                set_setting('li_api_version', $ver);
+            }
             break;
         }
 
         $msg = (string)($initRes['json']['message'] ?? $initRes['body'] ?? ('HTTP ' . $initRes['code']));
         $lastInitErr = "HTTP {$initRes['code']}: {$msg}";
-        // Only keep trying next version if LinkedIn said version is nonexistent/sunset (426 / version error)
-        if ($initRes['code'] !== 426 && stripos($msg, 'version') === false) {
-            break;
+        if ($initRes['code'] === 426 || stripos($msg, 'version') !== false) {
+            if ($ver === $cachedVer && $cachedVer !== '') {
+                set_setting('li_api_version', '');
+            }
+            continue;
         }
+        break;
     }
 
     if (!$initVal || $activeVersion === '') {
@@ -433,7 +448,6 @@ function publish_video_to_linkedin($videoUrl, $title, $commentary) {
         return ['ok' => false, 'error' => 'LI InitUpload returned empty uploadInstructions'];
     }
 
-    // Step 2: Upload each binary part via PUT and capture ETag headers
     $uploadedPartIds = [];
     foreach ($instructions as $inst) {
         $upUrl     = (string)($inst['uploadUrl'] ?? '');
@@ -455,9 +469,8 @@ function publish_video_to_linkedin($videoUrl, $title, $commentary) {
         }
         $uploadedPartIds[] = $etag;
     }
-    unset($videoBytes); // Free memory immediately
+    unset($videoBytes);
 
-    // Step 3: Finalize Video Upload
     $finPayload = json_encode([
         'finalizeUploadRequest' => [
             'video'           => $videoUrn,
@@ -477,10 +490,32 @@ function publish_video_to_linkedin($videoUrl, $title, $commentary) {
         return ['ok' => false, 'error' => 'LI FinalizeUpload: ' . $fMsg];
     }
 
-    // Step 4: Fast poll video status until AVAILABLE (max 5 checks x 2s = 10s so browser never 504s!)
+    return [
+        'ok'           => true,
+        'access_token' => $accessToken,
+        'author_urn'   => $authorUrn,
+        'video_urn'    => $videoUrn,
+        'version'      => $activeVersion
+    ];
+}
+
+/**
+ * Step B: Polls LinkedIn transcode status until AVAILABLE and publishes via /rest/posts with retry
+ */
+function linkedin_finish_video_post($liCtx, $title, $commentary) {
+    if (empty($liCtx['ok'])) {
+        return $liCtx;
+    }
+    $accessToken   = $liCtx['access_token'];
+    $authorUrn     = $liCtx['author_urn'];
+    $videoUrn      = $liCtx['video_urn'];
+    $activeVersion = $liCtx['version'];
+
+    $isBgCron = (PHP_SAPI === 'cli' || PHP_SAPI === 'phpdbg' || empty($_SERVER['REMOTE_ADDR']));
+    $maxPolls = $isBgCron ? 28 : 16;
+
     $encodedUrn = rawurlencode($videoUrn);
-    for ($i = 0; $i < 5; $i++) {
-        sleep(2);
+    for ($i = 0; $i < $maxPolls; $i++) {
         $stRes = linkedin_http_request("https://api.linkedin.com/rest/videos/{$encodedUrn}", 'GET', null, [
             'Authorization: Bearer ' . $accessToken,
             'Linkedin-Version: ' . $activeVersion,
@@ -493,9 +528,9 @@ function publish_video_to_linkedin($videoUrl, $title, $commentary) {
         if ($vStatus === 'PROCESSING_FAILED') {
             return ['ok' => false, 'error' => 'LI Video Processing Failed on LinkedIn servers'];
         }
+        sleep(2);
     }
 
-    // Step 5: Publish Post via /rest/posts
     $safeCommentary = escape_linkedin_little_text($commentary);
     $cleanTitle     = mb_substr(trim((string)$title) ?: 'SoftNexa Solutions', 0, 180);
 
@@ -518,20 +553,44 @@ function publish_video_to_linkedin($videoUrl, $title, $commentary) {
         'isReshareDisabledByAuthor' => false
     ], JSON_UNESCAPED_UNICODE);
 
-    $postRes = linkedin_http_request('https://api.linkedin.com/rest/posts', 'POST', $postPayload, [
-        'Authorization: Bearer ' . $accessToken,
-        'Linkedin-Version: ' . $activeVersion,
-        'X-Restli-Protocol-Version: 2.0.0',
-        'Content-Type: application/json'
-    ], 20);
+    $lastCode = 0;
+    $lastMsg  = '';
+    for ($attempt = 0; $attempt < 3; $attempt++) {
+        $postRes = linkedin_http_request('https://api.linkedin.com/rest/posts', 'POST', $postPayload, [
+            'Authorization: Bearer ' . $accessToken,
+            'Linkedin-Version: ' . $activeVersion,
+            'X-Restli-Protocol-Version: 2.0.0',
+            'Content-Type: application/json'
+        ], 20);
 
-    if ($postRes['code'] >= 200 && $postRes['code'] < 300) {
-        $postUrn = $postRes['headers']['x-restli-id'] ?? ($postRes['json']['id'] ?? $videoUrn);
-        return ['ok' => true, 'post_id' => $postUrn, 'video_urn' => $videoUrn];
+        if ($postRes['code'] >= 200 && $postRes['code'] < 300) {
+            $postUrn = $postRes['headers']['x-restli-id'] ?? ($postRes['json']['id'] ?? $videoUrn);
+            return ['ok' => true, 'post_id' => $postUrn, 'video_urn' => $videoUrn];
+        }
+
+        $lastCode = (int)$postRes['code'];
+        $lastMsg  = (string)($postRes['json']['message'] ?? $postRes['body'] ?? ('HTTP ' . $lastCode));
+        if (in_array($lastCode, [400, 422, 429], true) || $lastCode >= 500) {
+            if ($attempt < 2) {
+                sleep(4);
+                continue;
+            }
+        }
+        break;
     }
 
-    $pMsg = $postRes['json']['message'] ?? $postRes['body'] ?? ('HTTP ' . $postRes['code']);
-    return ['ok' => false, 'error' => "LI Post Publish (HTTP {$postRes['code']}): {$pMsg}"];
+    return ['ok' => false, 'error' => "LI Post Publish (HTTP {$lastCode}): {$lastMsg}"];
+}
+
+/**
+ * Publishes an MP4 video to LinkedIn (Personal Profile or Company Page) via Official REST Videos + Posts API
+ */
+function publish_video_to_linkedin($videoUrl, $title, $commentary) {
+    $ctx = linkedin_start_video_upload($videoUrl);
+    if (empty($ctx['ok'])) {
+        return $ctx;
+    }
+    return linkedin_finish_video_post($ctx, $title, $commentary);
 }
 
 function publish_next_auto_reel($forceManual = false, $specificReelId = 0) {
@@ -610,8 +669,18 @@ function publish_next_auto_reel($forceManual = false, $specificReelId = 0) {
     $igCreationId = '';
     $igBizId      = trim((string)setting('ig_business_id', ''));
     $realPageId   = '';
+    $liUploadCtx  = null;
 
-    // 3. RESOLVE FACEBOOK + START INSTAGRAM CONTAINER FIRST (so IG transcodes in background while FB & LinkedIn upload!)
+    // 2B. START LINKEDIN VIDEO UPLOAD FIRST so LinkedIn transcodes in parallel while FB & IG run!
+    if ($liAccessToken !== '') {
+        $liUploadCtx = linkedin_start_video_upload($videoUrl);
+        if (empty($liUploadCtx['ok']) && empty($liUploadCtx['skipped'])) {
+            $errors[] = $liUploadCtx['error'] ?? 'LinkedIn video upload failed';
+            $liUploadCtx = null;
+        }
+    }
+
+    // 3. RESOLVE FACEBOOK + START INSTAGRAM CONTAINER (so IG transcodes in background while FB & LI finish!)
     if ($fbPageToken !== '') {
         $pageToken = $fbPageToken;
         $accRes = meta_http_request("https://graph.facebook.com/v21.0/me/accounts?fields=id,name,access_token,instagram_business_account{id,username}&access_token=" . urlencode($fbPageToken), 'GET', null, [], 12);
@@ -691,9 +760,9 @@ function publish_next_auto_reel($forceManual = false, $specificReelId = 0) {
         }
     }
 
-    // 4. PUBLISH TO LINKEDIN VIDEO FEED (runs while Instagram is still transcoding!)
-    if ($liAccessToken !== '') {
-        $liRes = publish_video_to_linkedin($videoUrl, $reel['title'], $liCaption);
+    // 4. FINISH LINKEDIN VIDEO POST (already transcoding since Step 2B!)
+    if ($liUploadCtx !== null && !empty($liUploadCtx['ok'])) {
+        $liRes = linkedin_finish_video_post($liUploadCtx, $reel['title'], $liCaption);
         if (!empty($liRes['ok'])) {
             $liPostId = (string)$liRes['post_id'];
             try { db(true)->prepare("UPDATE social_reels_queue SET li_post_id = ? WHERE id = ?")->execute([$liPostId, $reel['id']]); } catch (Exception $e) {}
@@ -758,6 +827,50 @@ function publish_next_auto_reel($forceManual = false, $specificReelId = 0) {
             ? ('🎉 Video Published! [' . implode(' | ', $parts) . ']' . ($errText ? " (Note: {$errText})" : ''))
             : ('⚠️ Publish Failed: ' . $errText)
     ];
+}
+
+/**
+ * Retries LinkedIn video publish ONLY for a row that already posted to FB/IG without duplicating FB/IG
+ */
+function publish_reel_linkedin_only($reelId) {
+    @ignore_user_abort(true);
+    @set_time_limit(180);
+    init_reels_queue_table();
+
+    $reelId = (int)$reelId;
+    if ($reelId <= 0) {
+        return ['ok' => false, 'message' => 'Invalid Reel ID'];
+    }
+    $st = db()->prepare("SELECT * FROM social_reels_queue WHERE id = ? LIMIT 1");
+    $st->execute([$reelId]);
+    $reel = $st->fetch(PDO::FETCH_ASSOC);
+    if (!$reel) {
+        return ['ok' => false, 'message' => 'Video not found in queue'];
+    }
+
+    $customCaption = trim((string)($reel['caption'] ?? ''));
+    $liCaption     = ($customCaption !== '') ? $customCaption : generate_linkedin_video_caption($reel['title']);
+    $liWaLink      = 'https://wa.me/923355556290?text=Hi%20SoftNexa%2C%20I%20saw%20your%20LinkedIn%20post';
+    if (stripos($liCaption, 'wa.me/') === false) {
+        $liCaption = rtrim($liCaption) . "\n\n💬 Chat with our AI consultant on WhatsApp: " . $liWaLink;
+    }
+
+    $liRes = publish_video_to_linkedin(trim((string)$reel['video_url']), $reel['title'], $liCaption);
+    if (!empty($liRes['ok'])) {
+        $liPostId = (string)$liRes['post_id'];
+        // Clean prior LI error segment from last_error while keeping any non-LI note
+        $oldErrs = array_filter(array_map('trim', explode('|', (string)($reel['last_error'] ?? ''))), function ($seg) {
+            return $seg !== '' && stripos($seg, 'LI ') !== 0 && stripos($seg, 'LinkedIn') !== 0;
+        });
+        $cleanErr = implode(' | ', $oldErrs);
+        db(true)->prepare("UPDATE social_reels_queue SET status = 'posted', li_post_id = ?, last_error = ?, posted_at = COALESCE(posted_at, NOW()) WHERE id = ?")
+            ->execute([$liPostId, $cleanErr, $reelId]);
+        return ['ok' => true, 'post_id' => $liPostId, 'message' => "💼 LinkedIn Video Published! ID: {$liPostId}"];
+    }
+
+    $err = (string)($liRes['error'] ?? 'LinkedIn video publish failed');
+    db(true)->prepare("UPDATE social_reels_queue SET last_error = ? WHERE id = ?")->execute([$err, $reelId]);
+    return ['ok' => false, 'message' => '⚠️ LinkedIn Retry Failed: ' . $err];
 }
 
 // Direct Cron Execution — runs whenever invoked directly (not via SOFTNEXA_REELS_INCLUDED)
