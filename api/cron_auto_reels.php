@@ -44,6 +44,12 @@ function init_reels_queue_table() {
     }
 }
 
+function heal_stuck_posted_reels() {
+    try {
+        db()->exec("UPDATE social_reels_queue SET status = 'posted', posted_at = COALESCE(posted_at, NOW()) WHERE status = 'queued' AND (fb_video_id != '' OR ig_media_id != '' OR li_post_id != '')");
+    } catch (Exception $e) {}
+}
+
 function call_gemini_social_caption($prompt) {
     $geminiKey = trim((string)setting('gemini_api_key', getenv('GEMINI_API_KEY') ?: ''));
     if ($geminiKey === '') return '';
@@ -528,13 +534,21 @@ function publish_video_to_linkedin($videoUrl, $title, $commentary) {
     return ['ok' => false, 'error' => "LI Post Publish (HTTP {$postRes['code']}): {$pMsg}"];
 }
 
-function publish_next_auto_reel($forceManual = false) {
+function publish_next_auto_reel($forceManual = false, $specificReelId = 0) {
     @ignore_user_abort(true);
     @set_time_limit(180);
     init_reels_queue_table();
+    heal_stuck_posted_reels();
 
     if (!$forceManual && setting('auto_reels_enabled', '1') !== '1') {
         return ['ok' => false, 'status' => 'paused', 'message' => 'Daily Auto-Reels is currently paused in Admin Settings.'];
+    }
+
+    if (!$forceManual) {
+        $lastRunTs = strtotime((string)setting('auto_reels_last_run', ''));
+        if ($lastRunTs > 0 && (time() - $lastRunTs) < 180) {
+            return ['ok' => false, 'status' => 'cooldown', 'message' => 'Skipped duplicate cron trigger within 3 minutes.'];
+        }
     }
 
     $fbPageToken = trim((string)setting('fb_page_token', ''));
@@ -551,18 +565,31 @@ function publish_next_auto_reel($forceManual = false) {
         ];
     }
 
-    // 1. Pick oldest queued Reel; if empty & auto-loop is enabled, recycle oldest posted Reel
-    $reel = db()->query("SELECT * FROM social_reels_queue WHERE status = 'queued' ORDER BY id ASC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
-    if (!$reel && setting('auto_reels_loop', '1') === '1') {
-        $oldestPosted = db()->query("SELECT * FROM social_reels_queue WHERE status = 'posted' ORDER BY posted_at ASC, id ASC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
-        if ($oldestPosted) {
-            db()->prepare("UPDATE social_reels_queue SET status = 'queued' WHERE id = ?")->execute([$oldestPosted['id']]);
-            $reel = $oldestPosted;
+    // 1. Pick specific reel, or oldest queued Reel; if empty & auto-loop is enabled, recycle oldest posted Reel
+    $reel = false;
+    $specificReelId = (int)$specificReelId;
+    if ($specificReelId > 0) {
+        $st = db()->prepare("SELECT * FROM social_reels_queue WHERE id = ? LIMIT 1");
+        $st->execute([$specificReelId]);
+        $reel = $st->fetch(PDO::FETCH_ASSOC);
+    } else {
+        $reel = db()->query("SELECT * FROM social_reels_queue WHERE status = 'queued' ORDER BY id ASC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
+        if (!$reel && setting('auto_reels_loop', '0') === '1') {
+            $oldestPosted = db()->query("SELECT * FROM social_reels_queue WHERE status = 'posted' ORDER BY posted_at ASC, id ASC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
+            if ($oldestPosted) {
+                $reel = $oldestPosted;
+            }
         }
     }
     if (!$reel) {
         return ['ok' => false, 'status' => 'empty_queue', 'message' => 'Video Queue khali hai! Pehle kam az kam 1 MP4 video (10–20s) upload karein.'];
     }
+
+    // Atomic Claim Before Any External Call: mark 'posted' & clear old IDs immediately so timeouts/concurrent runs never repeat this video
+    $claimTime = date('Y-m-d H:i:s');
+    db(true)->prepare("UPDATE social_reels_queue SET status = 'posted', fb_video_id = '', ig_media_id = '', li_post_id = '', last_error = '', posted_at = ? WHERE id = ?")
+        ->execute([$claimTime, $reel['id']]);
+    set_setting('auto_reels_last_run', $claimTime);
 
     // 2. Prepare captions (fast 5s cap; falls back to high-converting built-in copy if Gemini is slow)
     $customCaption = trim((string)($reel['caption'] ?? ''));
@@ -657,6 +684,7 @@ function publish_next_auto_reel($forceManual = false) {
             }
             if (!empty($fbRes['json']['id'])) {
                 $fbVideoId = (string)$fbRes['json']['id'];
+                try { db(true)->prepare("UPDATE social_reels_queue SET fb_video_id = ? WHERE id = ?")->execute([$fbVideoId, $reel['id']]); } catch (Exception $e) {}
             } else {
                 $errors[] = 'FB Video: ' . ($fbRes['json']['error']['message'] ?? 'Upload failed');
             }
@@ -668,6 +696,7 @@ function publish_next_auto_reel($forceManual = false) {
         $liRes = publish_video_to_linkedin($videoUrl, $reel['title'], $liCaption);
         if (!empty($liRes['ok'])) {
             $liPostId = (string)$liRes['post_id'];
+            try { db(true)->prepare("UPDATE social_reels_queue SET li_post_id = ? WHERE id = ?")->execute([$liPostId, $reel['id']]); } catch (Exception $e) {}
         } elseif (empty($liRes['skipped'])) {
             $errors[] = $liRes['error'] ?? 'LinkedIn video publish failed';
         }
@@ -693,6 +722,7 @@ function publish_next_auto_reel($forceManual = false) {
             ], [], 15);
             if (!empty($igPub['json']['id'])) {
                 $igMediaId = (string)$igPub['json']['id'];
+                try { db(true)->prepare("UPDATE social_reels_queue SET ig_media_id = ? WHERE id = ?")->execute([$igMediaId, $reel['id']]); } catch (Exception $e) {}
             } else {
                 $errors[] = 'IG Publish: ' . ($igPub['json']['error']['message'] ?? 'Failed');
             }
@@ -704,8 +734,8 @@ function publish_next_auto_reel($forceManual = false) {
     // 6. Save final status in database (force fresh MySQL connection!)
     $succeeded = ($fbVideoId !== '' || $igMediaId !== '' || $liPostId !== '');
     $errText   = implode(' | ', $errors);
-    db(true)->prepare("UPDATE social_reels_queue SET status = ?, fb_video_id = ?, ig_media_id = ?, li_post_id = ?, last_error = ?, posted_at = IF(?, NOW(), posted_at) WHERE id = ?")
-        ->execute([$succeeded ? 'posted' : 'failed', $fbVideoId, $igMediaId, $liPostId, $errText, $succeeded ? 1 : 0, $reel['id']]);
+    db(true)->prepare("UPDATE social_reels_queue SET status = ?, fb_video_id = ?, ig_media_id = ?, li_post_id = ?, last_error = ? WHERE id = ?")
+        ->execute([$succeeded ? 'posted' : 'failed', $fbVideoId, $igMediaId, $liPostId, $errText, $reel['id']]);
 
     if ($succeeded) {
         set_setting('auto_reels_last_run', date('Y-m-d H:i:s'));
@@ -730,12 +760,12 @@ function publish_next_auto_reel($forceManual = false) {
     ];
 }
 
-// Direct Cron Execution — supports BOTH Hostinger "PHP" cron (CLI, no web redirect/timeout) and HTTP curl
-if (realpath(__FILE__) === realpath($_SERVER['SCRIPT_FILENAME'] ?? '')) {
-    $isCli = (php_sapi_name() === 'cli');
-    if (!$isCli) {
+// Direct Cron Execution — runs whenever invoked directly (not via SOFTNEXA_REELS_INCLUDED)
+if (!defined('SOFTNEXA_REELS_INCLUDED')) {
+    $isLocalCron = (PHP_SAPI === 'cli' || PHP_SAPI === 'phpdbg' || empty($_SERVER['REMOTE_ADDR']));
+    $reqKey = trim((string)($_GET['key'] ?? ($_SERVER['argv'][1] ?? '')));
+    if (!$isLocalCron) {
         header('Content-Type: application/json; charset=utf-8');
-        $reqKey = trim((string)($_GET['key'] ?? ''));
         if ($reqKey !== AUTO_REELS_CRON_KEY) {
             http_response_code(403);
             echo json_encode(['ok' => false, 'error' => 'Invalid cron key']);
@@ -745,6 +775,13 @@ if (realpath(__FILE__) === realpath($_SERVER['SCRIPT_FILENAME'] ?? '')) {
     } else {
         $force = in_array('force', array_slice($_SERVER['argv'] ?? [], 1), true);
     }
-    echo json_encode(publish_next_auto_reel($force), JSON_UNESCAPED_UNICODE) . "\n";
+    try {
+        set_setting('auto_reels_last_cron_ping', date('Y-m-d H:i:s') . ' (' . ($isLocalCron ? ('CLI:' . PHP_SAPI) : 'HTTP') . ')');
+    } catch (Exception $e) {}
+    $cronRes = publish_next_auto_reel($force);
+    try {
+        set_setting('auto_reels_last_cron_result', ($cronRes['ok'] ? 'OK: ' : 'NOTE: ') . ($cronRes['message'] ?? ''));
+    } catch (Exception $e) {}
+    echo json_encode($cronRes, JSON_UNESCAPED_UNICODE) . "\n";
     exit;
 }

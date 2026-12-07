@@ -6,9 +6,11 @@
    ============================================================ */
 
 require_once __DIR__ . '/_guard.php';
+define('SOFTNEXA_REELS_INCLUDED', true);
 require_once __DIR__ . '/../api/cron_auto_reels.php';
 require_once __DIR__ . '/../api/cron_seo_watchdog.php';
 init_reels_queue_table();
+heal_stuck_posted_reels();
 require_admin();
 $pdo = db();
 
@@ -946,7 +948,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && csrf_ok()) {
             $runError = "🛡️ Watchdog Score {$wdRep['score']}/100 — Issues: " . implode(' | ', $wdRep['issues']);
         }
     } elseif ($action === 'run_auto_reel_now') {
-        $pubRes = publish_next_auto_reel(true);
+        $pubRes = publish_next_auto_reel(true, (int)($_POST['reel_id'] ?? 0));
         if (!empty($pubRes['ok'])) {
             $runNotice = $pubRes['message'];
         } else {
@@ -955,7 +957,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && csrf_ok()) {
     } elseif ($action === 'requeue_reel') {
         $rid = (int)($_POST['reel_id'] ?? 0);
         if ($rid > 0) {
-            db()->prepare("UPDATE social_reels_queue SET status = 'queued', last_error = '' WHERE id = ?")->execute([$rid]);
+            db()->prepare("UPDATE social_reels_queue SET status = 'queued', fb_video_id = '', ig_media_id = '', li_post_id = '', last_error = '' WHERE id = ?")->execute([$rid]);
             $runNotice = '🔄 Reel dobara Queue mein daal di gayi!';
         }
     } elseif ($action === 'delete_reel') {
@@ -1419,11 +1421,12 @@ admin_head('agency_agents.php', 'Agency Agents Squad · ' . ADMIN_TITLE);
 <?php
 $reelsQueue = [];
 try {
-    $reelsQueue = db()->query("SELECT * FROM social_reels_queue ORDER BY FIELD(status,'queued','failed','posted'), id DESC LIMIT 30")->fetchAll(PDO::FETCH_ASSOC);
+    $reelsQueue = db()->query("SELECT * FROM social_reels_queue ORDER BY FIELD(status,'queued','failed','posted'), CASE WHEN status='queued' THEN id ELSE -id END ASC LIMIT 30")->fetchAll(PDO::FETCH_ASSOC);
 } catch (Exception $e) {}
 $autoReelsOn   = (setting('auto_reels_enabled', '1') === '1');
 $autoReelsLoop = (setting('auto_reels_loop', '1') === '1');
 $lastReelRun   = setting('auto_reels_last_run', 'Not run yet');
+$lastCronPing  = setting('auto_reels_last_cron_ping', 'No cron ping yet');
 ?>
 
 <?php
@@ -1486,7 +1489,7 @@ $wdLast   = setting('seo_watchdog_last_run', 'Not run yet');
           <?= $liAccessToken !== '' ? '🟢 LinkedIn Ready' : '⚙️ Connect LinkedIn' ?>
         </button>
       </h2>
-      <span style="font-size:.8rem;color:var(--mut)">10–20 second ki MP4 videos upload kar ke queue mein daal dein — Hostinger Daily Cron har roz khud fresh Gemini AI caption ke sath <b>Facebook Reels + Instagram Reels + LinkedIn</b> teeno par publish kar dega! | Last Run: <b><?= e($lastReelRun) ?></b></span>
+      <span style="font-size:.8rem;color:var(--mut)">10–20 second ki MP4 videos upload kar ke queue mein daal dein — Hostinger Daily Cron har roz khud fresh Gemini AI caption ke sath <b>Facebook Reels + Instagram Reels + LinkedIn</b> teeno par publish kar dega! | Last Run: <b><?= e($lastReelRun) ?></b> | Cron Ping: <b><?= e($lastCronPing) ?></b></span>
     </div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
       <form method="post" style="display:inline-flex;gap:10px;align-items:center;margin:0">
@@ -1580,7 +1583,14 @@ $wdLast   = setting('seo_watchdog_last_run', 'Not run yet');
             <?php if (!empty($rq['last_error'])): ?><div style="color:#d97706"><?= e($rq['last_error']) ?></div><?php endif; ?>
           </td>
           <td style="padding:7px 6px;text-align:right;white-space:nowrap">
-            <?php if ($rq['status'] !== 'queued'): ?>
+            <?php if ($rq['status'] === 'queued'): ?>
+              <form method="post" style="display:inline">
+                <input type="hidden" name="csrf" value="<?= e(csrf()) ?>">
+                <input type="hidden" name="action" value="run_auto_reel_now">
+                <input type="hidden" name="reel_id" value="<?= (int)$rq['id'] ?>">
+                <button type="submit" class="btn sm" style="padding:3px 8px;font-size:.72rem;background:linear-gradient(135deg,#1877F2,#0A66C2);color:#fff;border:0">🚀 Post This</button>
+              </form>
+            <?php else: ?>
               <form method="post" style="display:inline">
                 <input type="hidden" name="csrf" value="<?= e(csrf()) ?>">
                 <input type="hidden" name="action" value="requeue_reel">

@@ -39,13 +39,21 @@ function db($forceReconnect = false) {
 
     if ($pdo === null) {
         try {
-            $pdo = new PDO(
-                'mysql:host=' . DB_HOST . ';dbname=' . DB_NAME . ';charset=utf8mb4',
-                DB_USER, DB_PASS,
-                [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-                 PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-                 PDO::ATTR_EMULATE_PREPARES => false]
-            );
+            $pdoOpts = [
+                PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
+                PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+                PDO::ATTR_EMULATE_PREPARES   => false
+            ];
+            try {
+                $pdo = new PDO('mysql:host=' . DB_HOST . ';dbname=' . DB_NAME . ';charset=utf8mb4', DB_USER, DB_PASS, $pdoOpts);
+            } catch (PDOException $sockEx) {
+                // CLI cron fallback if 'localhost' Unix socket differs from PHP-FPM socket
+                if (DB_HOST === 'localhost') {
+                    $pdo = new PDO('mysql:host=127.0.0.1;dbname=' . DB_NAME . ';charset=utf8mb4', DB_USER, DB_PASS, $pdoOpts);
+                } else {
+                    throw $sockEx;
+                }
+            }
             $lastPing = time();
             // Auto create tables if not exists
             static $checked = false;
@@ -132,13 +140,17 @@ function ref_host($ref) {
 
 /* ---------- settings ---------- */
 function setting($key, $default = null) {
-    static $cache = null;
-    if ($cache === null) {
-        $cache = [];
+    if (!isset($GLOBALS['__sx_settings_cache']) || !is_array($GLOBALS['__sx_settings_cache'])) {
+        $GLOBALS['__sx_settings_cache'] = [];
         try {
-            foreach (db()->query('SELECT k, v FROM settings') as $r) $cache[$r['k']] = $r['v'];
-        } catch (Exception $e) { $cache = []; }
+            foreach (db()->query('SELECT k, v FROM settings') as $r) {
+                $GLOBALS['__sx_settings_cache'][$r['k']] = $r['v'];
+            }
+        } catch (Exception $e) {
+            $GLOBALS['__sx_settings_cache'] = [];
+        }
     }
+    $cache = $GLOBALS['__sx_settings_cache'];
     $val = array_key_exists($key, $cache) ? $cache[$key] : $default;
     if ($key === 'notify_email') {
         if (empty($val) || strpos($val, 'softnexa.solutions') !== false) {
@@ -164,6 +176,9 @@ function set_setting($key, $val) {
     } catch (PDOException $e) {
         $st = db(true)->prepare('INSERT INTO settings (k, v) VALUES (?, ?) ON DUPLICATE KEY UPDATE v = VALUES(v)');
         $st->execute([$key, $val]);
+    }
+    if (isset($GLOBALS['__sx_settings_cache']) && is_array($GLOBALS['__sx_settings_cache'])) {
+        $GLOBALS['__sx_settings_cache'][$key] = (string)$val;
     }
 }
 
