@@ -250,7 +250,7 @@ src="https://www.facebook.com/tr?id=1097643503313381&ev=PageView&noscript=1"
   --shadow-lg:0 45px 90px -30px rgba(15,23,42,.18);
   --ring:0 0 0 1px var(--line);
   --r:20px; --r-sm:13px; --r-lg:30px;
-  --maxw:1220px;
+  --maxw:100%;
   --ease:cubic-bezier(.22,.9,.28,1);
   --grid-line:rgba(15,23,42,.04);
   --hero-tint:rgba(91,61,245,.08);
@@ -303,7 +303,7 @@ p{margin:0 0 1.05rem}
 a{color:inherit}
 img,svg,video,iframe{max-width:100%;height:auto}
 .art img,.shot-bg-img{max-width:none}
-.wrap{max-width:var(--maxw);margin:0 auto;padding:0 28px;position:relative}
+.wrap{width:100%;max-width:var(--maxw);margin:0 auto;padding:0 clamp(16px,3vw,48px);position:relative}
 .lede{font-size:clamp(1.05rem,1.55vw,1.25rem);color:var(--muted);max-width:62ch}
 .mut{color:var(--muted)}
 section{padding:112px 0;position:relative}
@@ -2817,6 +2817,49 @@ table.sdt .mu{color:var(--muted)}
   .sx-chat-teaser{width:calc(100vw - 28px);max-width:300px;right:0;bottom:60px}
   .sx-wa-float-btn{width:46px;height:46px;bottom:14px;left:14px}
   .sx-wa-tooltip{display:none}
+}
+
+/* ============================================================
+   FULL-WIDTH FLUID LAYOUT (DESKTOP + LAPTOP + TABLET + MOBILE)
+   ============================================================ */
+html,body{width:100%;max-width:100%;overflow-x:clip}
+.wrap,.nav{width:100% !important;max-width:100% !important;padding-left:clamp(16px,3vw,48px) !important;padding-right:clamp(16px,3vw,48px) !important}
+main,section,header,footer{width:100%}
+.hero-grid>*,.split>*,.grid2>*,.grid3>*,.grid4>*,.bento>*,.fgrid>*,.demogrid>*,.cta-grid>*{min-width:0}
+.faq{max-width:1160px}
+.lede{max-width:68ch}
+
+/* Large Desktop (1520px+) — balanced full-width grids */
+@media (min-width:1520px){
+  .hero-grid{grid-template-columns:minmax(0,1.06fr) minmax(0,.94fr);gap:clamp(36px,4vw,72px) !important}
+  .demogrid{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .grid3{gap:24px}
+  .grid4{gap:22px}
+}
+
+/* Standard Laptop (1081px–1440px) — crisp spacing, no nav wrap */
+@media (min-width:1081px) and (max-width:1440px){
+  .nav{padding-left:24px !important;padding-right:24px !important}
+  .navlinks{gap:4px}
+  .hero-grid{gap:32px !important}
+}
+
+/* Tablet & Small Laptop (769px–1080px) */
+@media (min-width:769px) and (max-width:1080px){
+  .wrap,.nav{padding-left:24px !important;padding-right:24px !important}
+  .demogrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .grid3,.grid4,.bento{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+}
+
+/* Mobile (<=768px) — zero horizontal overflow, clean 1-col flow */
+@media (max-width:768px){
+  .wrap,.nav{padding-left:16px !important;padding-right:16px !important}
+  .demogrid{grid-template-columns:1fr !important}
+  .cta-sec{padding:24px 18px !important}
+}
+@media (max-width:480px){
+  .wrap,.nav{padding-left:14px !important;padding-right:14px !important}
+  .hero-facts{grid-template-columns:repeat(2,1fr) !important;gap:10px !important}
 }
 </style>
 </head>

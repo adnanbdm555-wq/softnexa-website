@@ -59,7 +59,7 @@
 :root{--bg:#F8FAFC;--panel:#FFFFFF;--ink:#0F172A;--mut:#475569;--iris:#6E4BFF;--cyan:#0284C7;--line:#E2E8F0}
 *{box-sizing:border-box}
 body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);line-height:1.65}
-.wrap{max-width:1040px;margin:0 auto;padding:24px 20px 70px}
+.wrap{width:100%;max-width:100%;margin:0 auto;padding:24px clamp(16px,3.5vw,56px) 70px}
 header{display:flex;justify-content:space-between;align-items:center;padding:14px 0 28px;border-bottom:1px solid var(--line);flex-wrap:wrap;gap:12px}
 .brand{font-weight:800;font-size:1.25rem;color:var(--ink);text-decoration:none}
 .nav{display:flex;gap:14px;flex-wrap:wrap;align-items:center}
