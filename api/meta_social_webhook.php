@@ -64,15 +64,83 @@ if (!$isTest) {
         exit;
     }
 
-    $event = $data['entry'][0]['messaging'][0] ?? null;
-    if (!$event || empty($event['message']) || !empty($event['message']['is_echo'])) {
-        http_response_code(200);
-        echo json_encode(['status' => 'ignored_echo_or_delivery']);
-        exit;
+    $event = null;
+    $webhookPageId = '';
+    $isComment = false;
+    $commentId = '';
+    $senderName = '';
+
+    foreach (($data['entry'] ?? []) as $entryItem) {
+        $entryPageId = (string)($entryItem['id'] ?? '');
+
+        // 1. Direct Messenger / Instagram DM messages
+        if (!empty($entryItem['messaging']) && is_array($entryItem['messaging'])) {
+            foreach ($entryItem['messaging'] as $mItem) {
+                if (!empty($mItem['message']) && empty($mItem['message']['is_echo'])) {
+                    $event = $mItem;
+                    $webhookPageId = $entryPageId;
+                    break 2;
+                }
+            }
+        }
+
+        // 2. Facebook Page Feed / Reel Comments & Instagram Comments
+        if (!empty($entryItem['changes']) && is_array($entryItem['changes'])) {
+            foreach ($entryItem['changes'] as $chItem) {
+                $field = (string)($chItem['field'] ?? '');
+                $val   = $chItem['value'] ?? [];
+
+                // Facebook Post / Reel Comment (field: 'feed')
+                if ($field === 'feed' && ($val['item'] ?? '') === 'comment' && ($val['verb'] ?? '') === 'add') {
+                    $cId = (string)($val['comment_id'] ?? '');
+                    $fromId = (string)($val['from']['id'] ?? '');
+                    $myPageId = trim((string)setting('fb_page_id', ''));
+
+                    // Prevent replying to ourselves
+                    if ($fromId !== '' && ($fromId === $entryPageId || ($myPageId !== '' && $fromId === $myPageId))) {
+                        continue;
+                    }
+
+                    $isComment     = true;
+                    $channel       = 'fb';
+                    $commentId     = $cId;
+                    $senderId      = $fromId;
+                    $senderName    = (string)($val['from']['name'] ?? 'Commenter');
+                    $msgText       = trim((string)($val['message'] ?? ''));
+                    $msgId         = 'cmt_' . ($cId !== '' ? $cId : bin2hex(random_bytes(6)));
+                    $webhookPageId = $entryPageId;
+                    break 2;
+                }
+
+                // Instagram Post / Reel Comment (field: 'comments')
+                if ($field === 'comments') {
+                    $cId = (string)($val['id'] ?? '');
+                    $fromId = (string)($val['from']['id'] ?? '');
+                    $isComment     = true;
+                    $channel       = 'ig';
+                    $commentId     = $cId;
+                    $senderId      = $fromId;
+                    $senderName    = (string)($val['from']['username'] ?? 'IG Commenter');
+                    $msgText       = trim((string)($val['text'] ?? ''));
+                    $msgId         = 'ig_cmt_' . ($cId !== '' ? $cId : bin2hex(random_bytes(6)));
+                    $webhookPageId = $entryPageId;
+                    break 2;
+                }
+            }
+        }
     }
-    $senderId = (string)($event['sender']['id'] ?? '');
-    $msgId    = (string)($event['message']['mid'] ?? ('ms_' . bin2hex(random_bytes(6))));
-    $msgText  = trim((string)($event['message']['text'] ?? ''));
+
+    if (!$isComment) {
+        if (!$event) {
+            http_response_code(200);
+            echo json_encode(['status' => 'ignored_echo_or_delivery']);
+            exit;
+        }
+        $senderId   = (string)($event['sender']['id'] ?? '');
+        $msgId      = (string)($event['message']['mid'] ?? ('ms_' . bin2hex(random_bytes(6))));
+        $msgText    = trim((string)($event['message']['text'] ?? ''));
+        $senderName = $channel === 'ig' ? 'Instagram User' : 'Messenger User';
+    }
 
     if ($senderId === '' || $msgText === '') {
         http_response_code(200);
@@ -81,8 +149,8 @@ if (!$isTest) {
     }
 }
 
-$threadKey = $channel . '_' . $senderId;
-$channelLabel = ($channel === 'ig') ? 'Instagram DM' : 'FB Messenger';
+$threadKey = $isComment ? ('cmt_' . $commentId) : ($channel . '_' . $senderId);
+$channelLabel = $isComment ? (($channel === 'ig') ? 'Instagram Reel/Post Comment' : 'FB Reel/Post Comment') : (($channel === 'ig') ? 'Instagram DM' : 'FB Messenger');
 
 // Deduplication
 if ($msgId !== '' && !$isTest) {
@@ -100,7 +168,7 @@ if ($msgId !== '' && !$isTest) {
 // Log incoming message into unified wa_messages dashboard table
 try {
     db()->prepare("INSERT INTO wa_messages (wa_msg_id, phone, name, direction, message, raw_payload, status) VALUES (?, ?, ?, 'in', ?, ?, 'received')")
-        ->execute([$msgId, $threadKey, $channelLabel, $msgText, $rawInput]);
+        ->execute([$msgId, $threadKey, $senderName ?: $channelLabel, $msgText, $rawInput]);
 } catch (Exception $e) {}
 
 // Check pause list
@@ -130,7 +198,19 @@ if (preg_match('/\b(not interested|no thanks|nahi chahiye|nhe chahiye|stop|unsub
     $aiReply = "No problem at all, thank you for your time! Wishing you great success with your business. 🙏";
     $llmUsed = false;
 } else {
-    $systemPrompt = "You are a consultant from the SoftNexa Solutions team (softnexasolution.com), Karachi, Pakistan, replying to a client on {$channelLabel}. Always represent yourself strictly as 'SoftNexa team' / 'SoftNexa Solutions' (NEVER mention any personal name like Adnan).
+    if ($isComment) {
+        $systemPrompt = "You are a senior tech consultant from the SoftNexa Solutions team (softnexasolution.com), Karachi, Pakistan, replying publicly to a user comment on our Facebook/Instagram Reel/Post. Always represent yourself strictly as 'SoftNexa team' / 'SoftNexa Solutions' (NEVER mention any personal name like Adnan).
+
+HOW REAL EXPERT SOCIAL MANAGERS REPLY TO COMMENTS (FOLLOW STRICTLY):
+1. ULTRA-CONCISE & HELPFUL: Reply in 1 to 2 clear, punchy sentences (under 30 words!). Never use **double stars** or markdown bold. At most 1 emoji.
+2. Direct answers to frequent questions:
+   - Location / Office ('Where is your office?'): SoftNexa is based in Karachi, Pakistan.
+   - Tech stack (.NET, PHP/Laravel, Node.js, Python, React, Next.js, Cloud): We build custom web apps, ERPs, and mobile apps tailored to your requirements, hosted on secure, high-speed cloud infrastructure.
+   - Pricing / Services: Custom development delivered in 2–3 weeks with free 48-hour scope blueprint.
+3. Always invite them to WhatsApp: +92 335 5556290 or Call: +92 333 2321200 to discuss their requirements.
+4. Match their exact language (English, Roman Urdu, or Urdu).";
+    } else {
+        $systemPrompt = "You are a consultant from the SoftNexa Solutions team (softnexasolution.com), Karachi, Pakistan, replying to a client on {$channelLabel}. Always represent yourself strictly as 'SoftNexa team' / 'SoftNexa Solutions' (NEVER mention any personal name like Adnan).
 
 HOW REAL HUMANS REPLY ON SOCIAL DM (FOLLOW STRICTLY):
 1. ULTRA-SHORT & PUNCHY: Reply in 1 to 2 short sentences MAX (under 35 words!). Never write long paragraphs or use **double stars**. At most 1 emoji.
@@ -139,6 +219,7 @@ HOW REAL HUMANS REPLY ON SOCIAL DM (FOLLOW STRICTLY):
 4. Delivery: 2–3 weeks. Never quote fixed PKR/USD prices — offer a free 48-hour scope blueprint.
 5. Whenever they seem interested or ask to discuss a project/pricing, or whenever you mention WhatsApp, ALWAYS include BOTH numbers explicitly: WhatsApp +92 335 5556290 and Direct Call +92 333 2321200 (NEVER mention WhatsApp without writing +92 335 5556290!).
 6. Match their exact language (Roman Urdu, Urdu, or English).";
+    }
 
     $geminiKey = trim((string)setting('gemini_api_key', getenv('GEMINI_API_KEY') ?: ''));
     $aiReply = '';
@@ -147,6 +228,8 @@ HOW REAL HUMANS REPLY ON SOCIAL DM (FOLLOW STRICTLY):
     if ($geminiKey !== '') {
         $models = array_values(array_unique(array_filter([
             trim((string)setting('gemini_working_model', '')),
+            'v1beta/models/gemini-2.5-flash',
+            'v1beta/models/gemini-2.0-flash',
             'v1beta/models/gemini-3.5-flash-lite',
             'v1beta/models/gemini-3.8-flash',
             'v1beta/models/gemini-3-flash-preview'
@@ -196,59 +279,148 @@ HOW REAL HUMANS REPLY ON SOCIAL DM (FOLLOW STRICTLY):
     }
 
     if ($aiReply === '') {
-        $aiReply = "Assalam-o-Alaikum! SoftNexa Solutions mein khush aamdeed. Aap apne business ke liye kis cheez par kaam karwana chahte hain? Direct discussion ke liye WhatsApp +92 335 5556290 ya call +92 333 2321200 par bhi rabta kar sakte hain! 😊";
+        if ($isComment) {
+            $aiReply = "Hello! We build custom web apps, ERPs, and software tailored to your needs. We are based in Karachi, Pakistan. Please WhatsApp us at +92 335 5556290 or call +92 333 2321200 to discuss your requirements!";
+        } else {
+            $aiReply = "Assalam-o-Alaikum! SoftNexa Solutions mein khush aamdeed. Aap apne business ke liye kis cheez par kaam karwana chahte hain? Direct discussion ke liye WhatsApp +92 335 5556290 ya call +92 333 2321200 par bhi rabta kar sakte hain! 😊";
+        }
     }
 }
 
-// Log outgoing reply
-try {
-    db()->prepare("INSERT INTO wa_messages (wa_msg_id, phone, name, direction, message, raw_payload, status) VALUES (?, ?, ?, 'out', ?, ?, 'sent')")
-        ->execute(['out_' . bin2hex(random_bytes(6)), $threadKey, 'SoftNexa AI', $aiReply, $channelLabel]);
-} catch (Exception $e) {}
-
 if ($isTest) {
+    // Log outgoing reply for test
+    try {
+        db()->prepare("INSERT INTO wa_messages (wa_msg_id, phone, name, direction, message, raw_payload, status) VALUES (?, ?, ?, 'out', ?, ?, 'sent')")
+            ->execute(['out_' . bin2hex(random_bytes(6)), $threadKey, 'SoftNexa AI', $aiReply, $channelLabel]);
+    } catch (Exception $e) {}
     http_response_code(200);
     header('Content-Type: application/json');
     echo json_encode(['ok' => true, 'channel' => $channelLabel, 'reply' => $aiReply, 'llm_used' => $llmUsed]);
     exit;
 }
 
-// Resolve Page Access Token from Never-Expiring System User Token (cached)
-$rawTok = trim((string)setting('fb_page_token', ''));
-$pageTok = trim((string)setting('fb_resolved_page_token', ''));
-if ($pageTok === '' && $rawTok !== '') {
+// Helper to resolve Page Access Token from System User / User / Page Token
+$resolvePageToken = function($rawTok, $targetPageId) {
+    if ($rawTok === '') return '';
     $chA = curl_init("https://graph.facebook.com/v21.0/me/accounts?fields=id,name,access_token&access_token=" . urlencode($rawTok));
     curl_setopt_array($chA, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 8, CURLOPT_SSL_VERIFYPEER => false]);
     $aRes = json_decode((string)curl_exec($chA), true);
     curl_close($chA);
-    $pageTok = !empty($aRes['data'][0]['access_token']) ? $aRes['data'][0]['access_token'] : $rawTok;
-    if (!empty($aRes['data'][0]['access_token'])) {
+    if (!empty($aRes['data']) && is_array($aRes['data'])) {
+        $chosen = $aRes['data'][0];
+        if ($targetPageId !== '' && $targetPageId !== 'me') {
+            foreach ($aRes['data'] as $pg) {
+                if (($pg['id'] ?? '') === $targetPageId) {
+                    $chosen = $pg;
+                    break;
+                }
+            }
+        }
+        if (!empty($chosen['access_token'])) {
+            return $chosen['access_token'];
+        }
+    }
+    return $rawTok;
+};
+
+// Helper to dispatch Graph API calls
+$graphPost = function($url, $payload) {
+    $ch = curl_init($url);
+    curl_setopt_array($ch, [
+        CURLOPT_POST           => true,
+        CURLOPT_POSTFIELDS     => is_array($payload) ? http_build_query($payload) : $payload,
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT        => 12,
+        CURLOPT_SSL_VERIFYPEER => false,
+        CURLOPT_HTTPHEADER     => is_array($payload) ? ['Content-Type: application/x-www-form-urlencoded'] : ['Content-Type: application/json']
+    ]);
+    $res  = (string)curl_exec($ch);
+    $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+    return [$code >= 200 && $code < 300, $code, $res];
+};
+
+$sendMetaReply = function($tok, $recipientId, $text) use ($graphPost) {
+    $url = "https://graph.facebook.com/v21.0/me/messages?access_token=" . urlencode($tok);
+    $payload = json_encode([
+        'messaging_type' => 'RESPONSE',
+        'recipient'      => ['id' => $recipientId],
+        'message'        => ['text' => $text]
+    ]);
+    return $graphPost($url, $payload);
+};
+
+$sendCommentReply = function($tok, $cId, $text, $chType) use ($graphPost) {
+    if ($chType === 'ig') {
+        $url = "https://graph.facebook.com/v21.0/" . urlencode($cId) . "/replies";
+        return $graphPost($url, ['message' => $text, 'access_token' => $tok]);
+    }
+    // Facebook comment: Public reply
+    $urlPub = "https://graph.facebook.com/v21.0/" . urlencode($cId) . "/comments";
+    [$okPub, $codePub, $resPub] = $graphPost($urlPub, ['message' => $text, 'access_token' => $tok]);
+
+    // Also attempt Private Reply via Messenger (opens a direct Messenger thread from the comment)
+    $urlPriv = "https://graph.facebook.com/v21.0/" . urlencode($cId) . "/private_replies";
+    $privMsg = $text . "\n\nDirect WhatsApp: +92 335 5556290 | Call: +92 333 2321200";
+    $graphPost($urlPriv, ['message' => $privMsg, 'access_token' => $tok]);
+
+    return [$okPub, $codePub, $resPub];
+};
+
+$rawTok = trim((string)setting('fb_page_token', ''));
+$targetPageId = $webhookPageId !== '' ? $webhookPageId : trim((string)setting('fb_page_id', ''));
+$pageTok = trim((string)setting('fb_resolved_page_token', ''));
+
+if ($pageTok === '' && $rawTok !== '') {
+    $pageTok = $resolvePageToken($rawTok, $targetPageId);
+    if ($pageTok !== '' && $pageTok !== $rawTok) {
         try { set_setting('fb_resolved_page_token', $pageTok); } catch (Exception $e) {}
     }
 }
 
-// Dispatch reply via Meta Send API (works for BOTH Messenger & Instagram DM!)
+// Dispatch reply
 $sendOk = false;
+$sCode = 0;
+$sRes = '';
+
 if ($pageTok !== '') {
-    $chS = curl_init("https://graph.facebook.com/v21.0/me/messages?access_token=" . urlencode($pageTok));
-    curl_setopt_array($chS, [
-        CURLOPT_POST           => true,
-        CURLOPT_POSTFIELDS     => json_encode([
-            'recipient' => ['id' => $senderId],
-            'message'   => ['text' => $aiReply]
-        ]),
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_TIMEOUT        => 10,
-        CURLOPT_SSL_VERIFYPEER => false,
-        CURLOPT_HTTPHEADER     => ['Content-Type: application/json']
-    ]);
-    $sRes = curl_exec($chS);
-    $sCode = (int)curl_getinfo($chS, CURLINFO_HTTP_CODE);
-    curl_close($chS);
-    $sendOk = ($sCode >= 200 && $sCode < 300);
+    if ($isComment && $commentId !== '') {
+        [$sendOk, $sCode, $sRes] = $sendCommentReply($pageTok, $commentId, $aiReply, $channel);
+    } else {
+        [$sendOk, $sCode, $sRes] = $sendMetaReply($pageTok, $senderId, $aiReply);
+    }
+
+    // If cached token failed (e.g. expired/stale), re-resolve from fb_page_token and retry once
+    if (!$sendOk && $rawTok !== '') {
+        $freshTok = $resolvePageToken($rawTok, $targetPageId);
+        if ($freshTok !== '' && $freshTok !== $pageTok) {
+            $pageTok = $freshTok;
+            try { set_setting('fb_resolved_page_token', $pageTok); } catch (Exception $e) {}
+            if ($isComment && $commentId !== '') {
+                [$sendOk, $sCode, $sRes] = $sendCommentReply($pageTok, $commentId, $aiReply, $channel);
+            } else {
+                [$sendOk, $sCode, $sRes] = $sendMetaReply($pageTok, $senderId, $aiReply);
+            }
+        }
+    }
+} else {
+    $sRes = 'Missing fb_page_token in settings';
 }
+
+// Log outgoing reply with actual delivery status
+try {
+    $outStatus = $sendOk ? 'sent' : 'failed';
+    $outMeta = $sendOk ? $channelLabel : ($channelLabel . ' | HTTP ' . $sCode . ': ' . mb_substr($sRes, 0, 500));
+    db()->prepare("INSERT INTO wa_messages (wa_msg_id, phone, name, direction, message, raw_payload, status) VALUES (?, ?, ?, 'out', ?, ?, ?)")
+        ->execute(['out_' . bin2hex(random_bytes(6)), $threadKey, 'SoftNexa AI', $aiReply, $outMeta, $outStatus]);
+} catch (Exception $e) {}
 
 http_response_code(200);
 header('Content-Type: application/json');
-echo json_encode(['ok' => $sendOk, 'channel' => $channelLabel, 'reply' => $aiReply]);
+$outJson = ['ok' => $sendOk, 'channel' => $channelLabel, 'reply' => $aiReply];
+if (!$sendOk) {
+    $outJson['meta_http'] = $sCode;
+    $outJson['meta_error'] = json_decode($sRes, true) ?: $sRes;
+}
+echo json_encode($outJson);
 exit;

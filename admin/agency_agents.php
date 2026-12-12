@@ -828,6 +828,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && csrf_ok()) {
         $fbPageToken = trim((string)($_POST['fb_page_token'] ?? ''));
         set_setting('fb_page_id', $fbPageId);
         set_setting('fb_page_token', $fbPageToken);
+        set_setting('fb_resolved_page_token', '');
         $runNotice = '📘 Facebook Page Auto-Publish settings saved successfully!';
     } elseif ($action === 'save_li_settings') {
         $liAccessToken  = trim((string)($_POST['li_access_token'] ?? ''));
