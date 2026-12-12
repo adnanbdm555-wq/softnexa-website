@@ -333,6 +333,13 @@ admin_head('whatsapp_bot.php', 'WhatsApp AI Bot · ' . ADMIN_TITLE);
               </td>
               <td style="max-width:440px;line-height:1.4;font-size:.85rem">
                 <?= nl2br(e($c['message'])) ?>
+                <?php if ($c['direction'] === 'out' && ($c['status'] ?? '') === 'failed'): ?>
+                  <div style="margin-top:6px;padding:6px 8px;border-radius:8px;background:rgba(220,38,38,.08);color:#dc2626;font-size:.75rem;font-family:monospace;word-break:break-all">
+                    ❌ Not delivered: <?= e(mb_substr((string)($c['raw_payload'] ?? ''), 0, 400)) ?>
+                  </div>
+                <?php elseif ($c['direction'] === 'out' && ($c['status'] ?? '') === 'sent'): ?>
+                  <div style="margin-top:4px;color:#059669;font-size:.74rem">✅ Delivered</div>
+                <?php endif; ?>
               </td>
               <td style="white-space:nowrap">
                 <?php
