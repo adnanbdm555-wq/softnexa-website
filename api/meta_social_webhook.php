@@ -116,6 +116,13 @@ if (!$isTest) {
                 if ($field === 'comments') {
                     $cId = (string)($val['id'] ?? '');
                     $fromId = (string)($val['from']['id'] ?? '');
+                    $myIgId = trim((string)setting('ig_user_id', ''));
+
+                    // Prevent replying to our own Instagram replies (avoids reply loops)
+                    if ($fromId !== '' && ($fromId === $entryPageId || ($myIgId !== '' && $fromId === $myIgId))) {
+                        continue;
+                    }
+
                     $isComment     = true;
                     $channel       = 'ig';
                     $commentId     = $cId;
@@ -359,10 +366,15 @@ $sendCommentReply = function($tok, $cId, $text, $chType) use ($graphPost) {
     $urlPub = "https://graph.facebook.com/v21.0/" . urlencode($cId) . "/comments";
     [$okPub, $codePub, $resPub] = $graphPost($urlPub, ['message' => $text, 'access_token' => $tok]);
 
-    // Also attempt Private Reply via Messenger (opens a direct Messenger thread from the comment)
-    $urlPriv = "https://graph.facebook.com/v21.0/" . urlencode($cId) . "/private_replies";
-    $privMsg = $text . "\n\nDirect WhatsApp: +92 335 5556290 | Call: +92 333 2321200";
-    $graphPost($urlPriv, ['message' => $privMsg, 'access_token' => $tok]);
+    // Also send a Private Reply in Messenger (opens an inbox thread with the commenter).
+    // Current Meta method: POST /me/messages with recipient.comment_id (old /private_replies is deprecated).
+    $urlPriv = "https://graph.facebook.com/v21.0/me/messages?access_token=" . urlencode($tok);
+    $privMsg = "Assalam o Alaikum! Aap ke comment ka shukriya 🙏\n\n" . $text
+             . "\n\nDirect WhatsApp: +92 335 5556290 | Call: +92 333 2321200";
+    $graphPost($urlPriv, json_encode([
+        'recipient' => ['comment_id' => $cId],
+        'message'   => ['text' => $privMsg]
+    ]));
 
     return [$okPub, $codePub, $resPub];
 };
