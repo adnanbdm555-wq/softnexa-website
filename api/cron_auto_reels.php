@@ -644,10 +644,16 @@ function publish_next_auto_reel($forceManual = false, $specificReelId = 0) {
         return ['ok' => false, 'status' => 'empty_queue', 'message' => 'Video Queue khali hai! Pehle kam az kam 1 MP4 video (10–20s) upload karein.'];
     }
 
-    // Atomic Claim Before Any External Call: mark 'posted' & clear old IDs immediately so timeouts/concurrent runs never repeat this video
+    // Atomic Claim Before Any External Call: mark 'posted' & update posted_at (preserve existing IDs if recycled until new ones succeed)
     $claimTime = date('Y-m-d H:i:s');
-    db(true)->prepare("UPDATE social_reels_queue SET status = 'posted', fb_video_id = '', ig_media_id = '', li_post_id = '', last_error = '', posted_at = ? WHERE id = ?")
-        ->execute([$claimTime, $reel['id']]);
+    $isRecycled = (($reel['status'] ?? '') === 'posted');
+    if ($isRecycled) {
+        db(true)->prepare("UPDATE social_reels_queue SET status = 'posted', last_error = 'Publishing...', posted_at = ? WHERE id = ?")
+            ->execute([$claimTime, $reel['id']]);
+    } else {
+        db(true)->prepare("UPDATE social_reels_queue SET status = 'posted', fb_video_id = '', ig_media_id = '', li_post_id = '', last_error = 'Publishing...', posted_at = ? WHERE id = ?")
+            ->execute([$claimTime, $reel['id']]);
+    }
     set_setting('auto_reels_last_run', $claimTime);
 
     // 2. Prepare captions (fast 5s cap; falls back to high-converting built-in copy if Gemini is slow)
@@ -1058,6 +1064,24 @@ function maybe_trigger_due_auto_reel_async() {
     }
     set_setting('auto_reels_async_lock', (string)time());
 
+    // Preferred on Hostinger Linux: spawn a true detached PHP CLI process (immune to LiteSpeed/Nginx HTTP timeouts!)
+    if (PHP_OS_FAMILY !== 'Windows' && function_exists('exec')) {
+        $disabled = array_map('trim', explode(',', (string)ini_get('disable_functions')));
+        if (!in_array('exec', $disabled, true)) {
+            $scriptPath = __FILE__;
+            $phpBin = 'php';
+            foreach (['/usr/bin/php', '/usr/local/bin/php', PHP_BINARY] as $cand) {
+                if ($cand && stripos($cand, 'fpm') === false && stripos($cand, 'litespeed') === false && @is_executable($cand)) {
+                    $phpBin = $cand;
+                    break;
+                }
+            }
+            $cmd = escapeshellcmd($phpBin) . ' ' . escapeshellarg($scriptPath) . ' ' . escapeshellarg('slot=' . $dueSlot) . ' >/dev/null 2>&1 &';
+            @exec($cmd);
+            return true;
+        }
+    }
+
     $host = (string)($_SERVER['HTTP_HOST'] ?? 'softnexasolution.com');
     $host = preg_replace('/[^a-zA-Z0-9.\-]/', '', explode(':', $host)[0]);
     if ($host === '' || $host === 'localhost') $host = 'softnexasolution.com';
@@ -1109,7 +1133,13 @@ if (!defined('SOFTNEXA_REELS_INCLUDED')) {
         }
         $force = (($_GET['force'] ?? '') === '1');
     } else {
-        $force = in_array('force', array_slice($_SERVER['argv'] ?? [], 1), true);
+        $cliArgs = array_slice($_SERVER['argv'] ?? [], 1);
+        $force = in_array('force', $cliArgs, true);
+        foreach ($cliArgs as $ca) {
+            if (strpos($ca, 'slot=') === 0) {
+                $reqSlot = trim(substr($ca, 5));
+            }
+        }
     }
 
     if ($isAsync) {
