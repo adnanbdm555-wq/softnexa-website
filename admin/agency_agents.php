@@ -8,6 +8,8 @@
 require_once __DIR__ . '/_guard.php';
 define('SOFTNEXA_REELS_INCLUDED', true);
 require_once __DIR__ . '/../api/cron_auto_reels.php';
+if (!defined('SOFTNEXA_BLOG_INCLUDED')) define('SOFTNEXA_BLOG_INCLUDED', true);
+require_once __DIR__ . '/../api/cron_auto_blog.php';
 require_once __DIR__ . '/../api/cron_seo_watchdog.php';
 init_reels_queue_table();
 heal_stuck_posted_reels();
@@ -952,6 +954,24 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && csrf_ok()) {
         } else {
             $runError = "🛡️ Watchdog Score {$wdRep['score']}/100 — Issues: " . implode(' | ', $wdRep['issues']);
         }
+    } elseif ($action === 'save_auto_blog_settings') {
+        set_setting('auto_blog_enabled', isset($_POST['auto_blog_enabled']) ? '1' : '0');
+        $runNotice = '✍️ Daily AI SEO Blog Agent setting saved (' . (isset($_POST['auto_blog_enabled']) ? 'Auto Daily ON' : 'Paused') . ')!';
+    } elseif ($action === 'run_auto_blog_now') {
+        $bTopic = trim((string)($_POST['blog_custom_topic'] ?? ''));
+        $bRes   = generate_and_publish_seo_blog($bTopic, true);
+        if (!empty($bRes['ok'])) {
+            $runNotice = $bRes['message'];
+        } else {
+            $runError = 'Blog generation error: ' . ($bRes['message'] ?? 'Unknown error');
+        }
+    } elseif ($action === 'delete_blog_post') {
+        $delBid = (int)($_POST['blog_id'] ?? 0);
+        if ($delBid > 0) {
+            init_blog_tables();
+            db()->prepare("DELETE FROM blog_posts WHERE id = ?")->execute([$delBid]);
+            $runNotice = '🗑️ Blog post deleted.';
+        }
     } elseif ($action === 'run_auto_reel_now') {
         $pubRes = publish_next_auto_reel(true, (int)($_POST['reel_id'] ?? 0));
         if (!empty($pubRes['ok'])) {
@@ -1501,6 +1521,79 @@ $wdLast   = setting('seo_watchdog_last_run', 'Not run yet');
         <?php if (!empty($ck['issues'])): ?>
           <div style="color:#e11d48;margin-top:3px"><?= e(implode(', ', $ck['issues'])) ?></div>
         <?php endif; ?>
+      </div>
+    <?php endforeach; ?>
+  </div>
+  <?php endif; ?>
+</div>
+
+<?php
+init_blog_tables();
+$autoBlogOn   = (setting('auto_blog_enabled', '1') === '1');
+$lastBlogRun  = setting('auto_blog_last_run', 'Not run yet');
+$blogRows     = [];
+$totalBlogs   = 0;
+try {
+    $totalBlogs = (int)db()->query("SELECT COUNT(*) FROM blog_posts WHERE status = 'published'")->fetchColumn();
+    $blogRows   = db()->query("SELECT id, slug, title, primary_keyword, category, views, published_at FROM blog_posts ORDER BY id DESC LIMIT 12")->fetchAll(PDO::FETCH_ASSOC);
+} catch (Exception $e) {}
+?>
+<!-- DAILY AUTONOMOUS AI SEO + AEO BLOG AGENT -->
+<div class="card" style="margin-bottom:20px;border:1.5px solid rgba(110,75,255,.35);background:linear-gradient(135deg,rgba(110,75,255,.04) 0%,rgba(2,132,199,.04) 100%)">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px">
+    <div>
+      <h2 style="margin:0;font-size:1.06rem;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <span>✍️</span> <span>Daily AI SEO + AEO Blog Auto-Publisher</span>
+        <span style="font-size:.74rem;padding:2px 9px;border-radius:99px;font-weight:700;background:<?= $autoBlogOn ? 'rgba(16,185,129,.15);color:#059669' : 'rgba(225,29,72,.15);color:#e11d48' ?>">
+          <?= $autoBlogOn ? ('🟢 Auto Daily ON · ' . $totalBlogs . ' Live Posts') : '⏸️ Paused' ?>
+        </span>
+      </h2>
+      <span style="font-size:.79rem;color:var(--mut)">Har roz trending Pakistan + UAE + UK + USA software/AI keywords par <b>1,000+ word SEO + FAQPage Schema blog post</b> khud likh kar <a href="/blog" target="_blank" style="color:var(--iris);font-weight:700">/blog</a> par publish karta hai! | Last Post: <b><?= e($lastBlogRun) ?></b></span>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <form method="post" style="margin:0;display:inline-flex;align-items:center;gap:6px">
+        <input type="hidden" name="csrf" value="<?= e(csrf()) ?>">
+        <input type="hidden" name="action" value="save_auto_blog_settings">
+        <label style="font-size:.78rem;font-weight:600;display:inline-flex;align-items:center;gap:4px;cursor:pointer">
+          <input type="checkbox" name="auto_blog_enabled" <?= $autoBlogOn ? 'checked' : '' ?>> Daily Auto ON
+        </label>
+        <button type="submit" class="btn sm" style="padding:5px 10px;font-size:.75rem">Save</button>
+      </form>
+      <a href="/blog" target="_blank" class="btn sm" style="padding:6px 12px;font-size:.76rem;text-decoration:none">🌐 View Live Blog ↗</a>
+      <a href="/blog-sitemap.xml" target="_blank" class="btn sm" style="padding:6px 12px;font-size:.76rem;text-decoration:none">🗺️ Blog Sitemap</a>
+    </div>
+  </div>
+
+  <form method="post" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+    <input type="hidden" name="csrf" value="<?= e(csrf()) ?>">
+    <input type="hidden" name="action" value="run_auto_blog_now">
+    <input type="text" name="blog_custom_topic" placeholder="Optional custom trending keyword/topic (blank = agent auto-picks trending topic)" style="flex:1;min-width:240px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);font-size:.82rem">
+    <button type="submit" class="btn sm" style="background:linear-gradient(135deg,#6E4BFF,#0284C7);color:#fff;border:0;padding:8px 16px;font-weight:700">✍️ Write &amp; Publish SEO Blog Now</button>
+  </form>
+
+  <div style="font-size:.75rem;color:var(--mut);padding:7px 10px;border-radius:8px;background:rgba(15,23,42,.04);margin-bottom:<?= !empty($blogRows) ? '10px' : '0' ?>">
+    ⏰ <b>Hostinger Daily Blog Cron URL:</b> <code style="user-select:all;color:var(--iris)">https://softnexasolution.com/api/cron_auto_blog.php?key=softnexa_blog_2026</code>
+    <span style="margin-left:8px">(Also auto-triggered daily by <code>api/seo_cron.php</code>!)</span>
+  </div>
+
+  <?php if (!empty($blogRows)): ?>
+  <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:8px">
+    <?php foreach ($blogRows as $br): ?>
+      <div style="padding:9px 11px;border-radius:10px;border:1px solid var(--line);background:rgba(255,255,255,.78);display:flex;flex-direction:column;gap:5px;font-size:.78rem">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+          <span style="font-size:.68rem;font-weight:700;padding:2px 7px;border-radius:99px;background:rgba(110,75,255,.1);color:var(--iris)"><?= e($br['category']) ?></span>
+          <span style="color:var(--mut);font-size:.7rem"><?= date('M j, Y', strtotime($br['published_at'])) ?> · 👁 <?= (int)$br['views'] ?></span>
+        </div>
+        <a href="/blog/<?= rawurlencode($br['slug']) ?>" target="_blank" style="font-weight:700;color:var(--ink);text-decoration:none;line-height:1.3"><?= e($br['title']) ?> ↗</a>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:2px">
+          <span style="color:var(--mut);font-size:.7rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">🔑 <?= e($br['primary_keyword']) ?></span>
+          <form method="post" style="margin:0" onsubmit="return confirm('Delete this blog post?')">
+            <input type="hidden" name="csrf" value="<?= e(csrf()) ?>">
+            <input type="hidden" name="action" value="delete_blog_post">
+            <input type="hidden" name="blog_id" value="<?= (int)$br['id'] ?>">
+            <button type="submit" style="background:none;border:0;color:#e11d48;font-size:.72rem;cursor:pointer;font-weight:700">Delete</button>
+          </form>
+        </div>
       </div>
     <?php endforeach; ?>
   </div>

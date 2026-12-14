@@ -26,3 +26,4 @@ User-agent: Bingbot
 Allow: /
 
 Sitemap: https://softnexasolution.com/sitemap.xml
+Sitemap: https://softnexasolution.com/blog-sitemap.xml

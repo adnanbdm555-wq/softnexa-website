@@ -7,6 +7,9 @@ AddDefaultCharset UTF-8
     RewriteCond %{REQUEST_FILENAME} -d
     RewriteRule ^ - [L]
     RewriteRule ^(admin|api|assets|uploads)(/|$) - [L]
+    RewriteRule ^blog/?$ blog.php [L,QSA]
+    RewriteRule ^blog/([a-zA-Z0-9-]+)/?$ blog.php?slug=$1 [L,QSA]
+    RewriteRule ^blog-sitemap\.xml$ api/blog_sitemap.php [L]
     RewriteRule ^ index.html [L]
 </IfModule>
 

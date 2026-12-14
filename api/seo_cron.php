@@ -50,6 +50,16 @@ if (file_exists($indexFile)) {
     }
 }
 
+// 2.5. Auto-publish today's 1 Daily AI SEO Blog Post (idempotent — runs once per PKT day)
+try {
+    if (!defined('SOFTNEXA_BLOG_INCLUDED')) define('SOFTNEXA_BLOG_INCLUDED', true);
+    require_once __DIR__ . '/cron_auto_blog.php';
+    $blogRes = generate_and_publish_seo_blog('', false);
+    $actions[] = 'Daily Blog Agent: ' . ($blogRes['message'] ?? 'checked');
+} catch (Exception $e) {
+    $actions[] = 'Daily Blog Agent note: ' . $e->getMessage();
+}
+
 // 3. Log run in database if table exists or create it
 try {
     db()->exec("CREATE TABLE IF NOT EXISTS seo_logs (
