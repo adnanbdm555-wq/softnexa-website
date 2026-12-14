@@ -73,10 +73,13 @@ if (!$isTest) {
     foreach (($data['entry'] ?? []) as $entryItem) {
         $entryPageId = (string)($entryItem['id'] ?? '');
 
-        // 1. Direct Messenger / Instagram DM messages
+        // 1. Direct Messenger / Instagram DM messages, postbacks (Get Started / Ad CTA), and referrals
         if (!empty($entryItem['messaging']) && is_array($entryItem['messaging'])) {
             foreach ($entryItem['messaging'] as $mItem) {
-                if (!empty($mItem['message']) && empty($mItem['message']['is_echo'])) {
+                $hasMsg      = !empty($mItem['message']) && empty($mItem['message']['is_echo']);
+                $hasPostback = !empty($mItem['postback']);
+                $hasReferral = !empty($mItem['referral']) && empty($mItem['message']);
+                if ($hasMsg || $hasPostback || $hasReferral) {
                     $event = $mItem;
                     $webhookPageId = $entryPageId;
                     break 2;
@@ -146,6 +149,13 @@ if (!$isTest) {
         $senderId   = (string)($event['sender']['id'] ?? '');
         $msgId      = (string)($event['message']['mid'] ?? ('ms_' . bin2hex(random_bytes(6))));
         $msgText    = trim((string)($event['message']['text'] ?? ''));
+        if ($msgText === '' && !empty($event['postback'])) {
+            $msgText = trim((string)($event['postback']['title'] ?? $event['postback']['payload'] ?? 'Hi'));
+        }
+        if ($msgText === '' && !empty($event['referral'])) {
+            $refAd   = trim((string)($event['referral']['ad_id'] ?? $event['referral']['ref'] ?? ''));
+            $msgText = $refAd !== '' ? ('[Ad Referral] Hi, I saw your ad (' . $refAd . ')') : '[Ad Referral] Hi, I saw your ad';
+        }
         $senderName = $channel === 'ig' ? 'Instagram User' : 'Messenger User';
     }
 
@@ -307,20 +317,24 @@ if ($isTest) {
 }
 
 // Helper to resolve Page Access Token from System User / User / Page Token
-$resolvePageToken = function($rawTok, $targetPageId) {
+$resolvePageToken = function($rawTok, $targetPageId, $igAccountId = '') {
     if ($rawTok === '') return '';
-    $chA = curl_init("https://graph.facebook.com/v21.0/me/accounts?fields=id,name,access_token&access_token=" . urlencode($rawTok));
+    $chA = curl_init("https://graph.facebook.com/v21.0/me/accounts?fields=id,name,access_token,instagram_business_account{id}&access_token=" . urlencode($rawTok));
     curl_setopt_array($chA, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 8, CURLOPT_SSL_VERIFYPEER => false]);
     $aRes = json_decode((string)curl_exec($chA), true);
     curl_close($chA);
     if (!empty($aRes['data']) && is_array($aRes['data'])) {
         $chosen = $aRes['data'][0];
-        if ($targetPageId !== '' && $targetPageId !== 'me') {
-            foreach ($aRes['data'] as $pg) {
-                if (($pg['id'] ?? '') === $targetPageId) {
-                    $chosen = $pg;
-                    break;
-                }
+        foreach ($aRes['data'] as $pg) {
+            $pgId = (string)($pg['id'] ?? '');
+            $pgIg = (string)($pg['instagram_business_account']['id'] ?? '');
+            if ($igAccountId !== '' && $pgIg === $igAccountId) {
+                $chosen = $pg;
+                break;
+            }
+            if ($targetPageId !== '' && $targetPageId !== 'me' && $pgId === $targetPageId) {
+                $chosen = $pg;
+                break;
             }
         }
         if (!empty($chosen['access_token'])) {
@@ -380,11 +394,12 @@ $sendCommentReply = function($tok, $cId, $text, $chType) use ($graphPost) {
 };
 
 $rawTok = trim((string)setting('fb_page_token', ''));
-$targetPageId = $webhookPageId !== '' ? $webhookPageId : trim((string)setting('fb_page_id', ''));
+$igTargetId   = ($channel === 'ig' && $webhookPageId !== '') ? $webhookPageId : trim((string)setting('ig_user_id', ''));
+$targetPageId = ($channel === 'fb' && $webhookPageId !== '') ? $webhookPageId : trim((string)setting('fb_page_id', ''));
 $pageTok = trim((string)setting('fb_resolved_page_token', ''));
 
 if ($pageTok === '' && $rawTok !== '') {
-    $pageTok = $resolvePageToken($rawTok, $targetPageId);
+    $pageTok = $resolvePageToken($rawTok, $targetPageId, $igTargetId);
     if ($pageTok !== '' && $pageTok !== $rawTok) {
         try { set_setting('fb_resolved_page_token', $pageTok); } catch (Exception $e) {}
     }
@@ -404,7 +419,7 @@ if ($pageTok !== '') {
 
     // If cached token failed (e.g. expired/stale), re-resolve from fb_page_token and retry once
     if (!$sendOk && $rawTok !== '') {
-        $freshTok = $resolvePageToken($rawTok, $targetPageId);
+        $freshTok = $resolvePageToken($rawTok, $targetPageId, $igTargetId);
         if ($freshTok !== '' && $freshTok !== $pageTok) {
             $pageTok = $freshTok;
             try { set_setting('fb_resolved_page_token', $pageTok); } catch (Exception $e) {}

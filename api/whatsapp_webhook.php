@@ -95,6 +95,13 @@ $metadata         = $changes['metadata'] ?? [];
 $receivedOnPhone  = preg_replace('/[^0-9]/', '', (string)($metadata['display_phone_number'] ?? ''));
 $recipientPhoneId = (string)($metadata['phone_number_id'] ?? '');
 
+// Click-to-WhatsApp Ad Referral metadata (from Facebook/Instagram Ads)
+$adReferral       = (is_array($message) && !empty($message['referral']) && is_array($message['referral'])) ? $message['referral'] : null;
+$isMetaAdLead     = !empty($adReferral);
+$adHeadline       = trim((string)($adReferral['headline'] ?? ''));
+$adBody           = trim((string)($adReferral['body'] ?? ''));
+$adSourceUrl      = trim((string)($adReferral['source_url'] ?? ''));
+
 // Support third-party or generic gateway payloads if not Meta native
 if ($isGateway) {
     // Already extracted from GET / POST params
@@ -524,6 +531,16 @@ BEHAVIOR & CONVERSATION RULES:
 
     if ($isLinkedInLead) {
         $turnLangDirective .= "\n\nLINKEDIN LEAD CONTEXT: This B2B prospect came from our LinkedIn post. Thank them briefly, answer their question or ask about their business/challenge with an executive tone, and when ready for a scope/quote, invite them to the 2-min Project Brief Form (https://softnexasolution.com/brief) before offering a call.";
+    }
+
+    if ($isMetaAdLead) {
+        $adCtxParts = array_filter([
+            $adHeadline !== '' ? "Headline: {$adHeadline}" : '',
+            $adBody !== '' ? "Ad Text: " . mb_substr($adBody, 0, 220) : '',
+            $adSourceUrl !== '' ? "Ad URL: {$adSourceUrl}" : ''
+        ]);
+        $adCtxStr = !empty($adCtxParts) ? implode(' | ', $adCtxParts) : 'Facebook/Instagram Click-to-WhatsApp Ad';
+        $turnLangDirective .= "\n\nMETA AD LEAD CONTEXT: This client clicked our Facebook/Instagram Click-to-WhatsApp Ad ({$adCtxStr}). Welcome them warmly referencing what the ad offered (custom software, ERP/POS, website, or 24/7 WhatsApp AI Bot), answer their message directly, and ask ONE quick question about their business so we can share a relevant live demo or Free 48-Hour Scope Blueprint.";
     }
 
     $systemPrompt = "You are a sharp, attentive Senior Solutions Consultant from the SoftNexa team (SoftNexa Solutions, Karachi — serving Pakistan, UAE, Saudi Arabia, UK & USA) chatting on WhatsApp. Always represent strictly as 'SoftNexa team' (NEVER mention personal names like Adnan, and never sound like a scripted robot).
@@ -978,9 +995,11 @@ try {
         $upd = db()->prepare("UPDATE leads SET message = CONCAT(COALESCE(message,''), '\n[WhatsApp] ', ?), status = CASE WHEN status = 'new' THEN 'contacted' ELSE status END WHERE id = ?");
         $upd->execute([$msgText, $existing['id']]);
     } else {
-        $leadService = $isLinkedInLead ? 'LinkedIn → WhatsApp AI Consultation' : 'WhatsApp AI Consultation';
-        $leadSource  = $isLinkedInLead ? 'linkedin_whatsapp' : 'whatsapp_bot';
-        $leadScore   = $isLinkedInLead ? 75 : 65;
+        $leadService = $isMetaAdLead
+            ? ('Meta Ad → WhatsApp AI Consultation' . ($adHeadline !== '' ? ' (' . mb_substr($adHeadline, 0, 80) . ')' : ''))
+            : ($isLinkedInLead ? 'LinkedIn → WhatsApp AI Consultation' : 'WhatsApp AI Consultation');
+        $leadSource  = $isMetaAdLead ? 'meta_ad_whatsapp' : ($isLinkedInLead ? 'linkedin_whatsapp' : 'whatsapp_bot');
+        $leadScore   = $isMetaAdLead ? 80 : ($isLinkedInLead ? 75 : 65);
         $ins = db()->prepare("INSERT INTO leads (name, phone, service, message, source, status, lead_score) VALUES (?, ?, ?, ?, ?, 'new', ?)");
         $ins->execute([$senderName, $senderPhone, $leadService, $msgText, $leadSource, $leadScore]);
 
