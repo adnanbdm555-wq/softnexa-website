@@ -2809,6 +2809,12 @@ table.sdt .mu{color:var(--muted)}
 .sx-reel-foot p{margin:0;color:#CBD5E1;font-size:.78rem;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .sx-reel-wa{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:10px 14px;border-radius:12px;background:#25D366;color:#fff;font-size:.84rem;font-weight:700;text-decoration:none;box-shadow:0 8px 20px rgba(37,211,102,.32)}
 .sx-reel-wa:hover{background:#1EBE5B;color:#fff}
+
+/* Industries 12-Sector Video Frames */
+.sx-ind-vid{position:relative;width:100%;aspect-ratio:16/9;border-radius:14px;overflow:hidden;background:#070618;border:1px solid rgba(110,75,255,.24);margin-bottom:16px;box-shadow:0 12px 26px -14px rgba(15,23,42,.35)}
+.sx-ind-vid video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block;background:#070618}
+.sx-ind-mute{position:absolute;right:10px;bottom:10px;z-index:3;width:32px;height:32px;border-radius:999px;border:1px solid rgba(255,255,255,.35);background:rgba(11,10,31,.78);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);color:#fff;font-size:.82rem;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:background .18s ease,transform .18s ease}
+.sx-ind-mute:hover{background:var(--iris);transform:scale(1.08)}
 @media(max-width:768px){
   .hero{padding:6px 0 12px !important}
   .hero-grid{display:grid !important;grid-template-columns:1fr !important;gap:8px !important}
@@ -4633,6 +4639,20 @@ PAGES.service=function(slug){
 };
 
 PAGES.industries=function(){
+  var IND_VIDEOS=[
+    'assets/industries/videos/softnexa-01-manufacturing-8s.mp4',
+    'assets/industries/videos/softnexa-02-retail-distribution-8s.mp4',
+    'assets/industries/videos/softnexa-03-logistics-transport-8s.mp4',
+    'assets/industries/videos/softnexa-04-healthcare-8s.mp4',
+    'assets/industries/videos/softnexa-05-education-8s.mp4',
+    'assets/industries/videos/softnexa-06-construction-real-estate-8s.mp4',
+    'assets/industries/videos/softnexa-07-financial-services-8s.mp4',
+    'assets/industries/videos/softnexa-08-consumer-brands-8s.mp4',
+    'assets/industries/videos/softnexa-09-restaurants-fnb-8s.mp4',
+    'assets/industries/videos/softnexa-10-hospitality-8s.mp4',
+    'assets/industries/videos/softnexa-11-agriculture-8s.mp4',
+    'assets/industries/videos/softnexa-12-agencies-media-8s.mp4'
+  ];
   return '<section class="pagehead"><div class="gridbg"></div>'+
     '<div class="aurora"><div class="blob b"></div><div class="blob c"></div></div><div class="wrap">'+
     '<span class="tagpill">Industries</span>'+
@@ -4640,7 +4660,14 @@ PAGES.industries=function(){
     '<p class="lede" style="margin-top:20px">Software is the easy half. Knowing why a distributor cares about credit days, or why a clinic cannot lose a record, is the half that takes years.</p>'+
     '</div></section>'+
     '<section style="padding-top:34px"><div class="wrap"><div class="grid3">'+INDUSTRIES.map(function(x,i){
-      return '<div class="card rv d'+(i%3+1)+'">'+art(x[0],IGRAD[i%6],'bar','assets/industries/'+slugify(x[1])+'.jpg')+
+      var vUrl = IND_VIDEOS[i] || '';
+      var mediaHtml = vUrl
+        ? ('<div class="sx-ind-vid">'+
+             '<video autoplay muted playsinline loop preload="metadata" src="'+vUrl+'"></video>'+
+             '<button type="button" class="sx-ind-mute" aria-label="Toggle sound" title="Toggle sound">🔇</button>'+
+           '</div>')
+        : art(x[0],IGRAD[i%6],'bar','assets/industries/'+slugify(x[1])+'.jpg');
+      return '<div class="card rv d'+(i%3+1)+'">'+mediaHtml+
         '<h3>'+x[1]+'</h3><p>'+x[2]+'</p>'+
         '<div class="tags" style="margin-top:14px"><span class="tag">'+x[3]+'</span></div>'+
         '<a class="go" style="margin-top:16px;display:inline-flex;align-items:center;gap:9px;color:var(--iris);font-weight:600;font-size:.92rem;text-decoration:none" href="#/demo/'+slugify(x[1])+'" data-nav>Open live demo<i></i></a></div>';
@@ -8676,6 +8703,47 @@ function initHomeReels(scope){
     })
     .catch(function(){});
 }
+function initIndustryVideos(scope){
+  var boxes = scope && scope.querySelectorAll ? scope.querySelectorAll('.sx-ind-vid') : [];
+  if(!boxes.length) return;
+  var vids = [];
+  boxes.forEach(function(box){
+    var v = box.querySelector('video');
+    var btn = box.querySelector('.sx-ind-mute');
+    if(!v) return;
+    vids.push(v);
+    if(btn){
+      btn.addEventListener('click',function(ev){
+        ev.stopPropagation();
+        var willUnmute = v.muted;
+        vids.forEach(function(o){
+          o.muted = true;
+          var ob = o.parentNode && o.parentNode.querySelector('.sx-ind-mute');
+          if(ob) ob.textContent = '🔇';
+        });
+        v.muted = !willUnmute;
+        btn.textContent = v.muted ? '🔇' : '🔊';
+        var pr = v.play();
+        if(pr && pr.catch) pr.catch(function(){});
+      });
+    }
+  });
+  if('IntersectionObserver' in window){
+    var io = new IntersectionObserver(function(entries){
+      entries.forEach(function(en){
+        var v = en.target;
+        if(en.isIntersecting){
+          var pr = v.play();
+          if(pr && pr.catch) pr.catch(function(){});
+        } else {
+          try{ v.pause(); }catch(e){}
+        }
+      });
+    }, {rootMargin:'120px', threshold:0.15});
+    vids.forEach(function(v){ io.observe(v); });
+    cleanups.push(function(){ io.disconnect(); });
+  }
+}
 function render(){
   var r=parse();
   cleanups.forEach(function(f){try{f()}catch(e){}}); cleanups=[];
@@ -8691,6 +8759,7 @@ function render(){
   window.scrollTo(0,0);
   boot(app);
   if(r.page==='home') initHomeReels(app);
+  if(r.page==='industries') initIndustryVideos(app);
   if(!window.__sxSkipPV){
     track('pageview',document.title);
     try{
