@@ -1045,6 +1045,14 @@ if ($lastOutText !== '' && $lastOutText === trim((string)$aiReply)) {
 
 $sendRes = send_meta_whatsapp_message($senderPhone, $aiReply, $recipientPhoneId);
 
+// Autonomous Proposal-Ready Agent: auto-prepares tailored WhatsApp + PDF proposal when buying intent is detected
+if (!$isMusaMessage && !$isGateway) {
+    try {
+        require_once __DIR__ . '/auto_proposal_agent.php';
+        maybe_prepare_auto_proposal_for_chat($senderPhone, $senderName, $msgText, $recentHistory);
+    } catch (Exception $e) {}
+}
+
 // Zero-latency background auto-scheduler check for 12:00 PM & 6:00 PM PKT social posts
 try {
     if (!defined('SOFTNEXA_REELS_INCLUDED')) define('SOFTNEXA_REELS_INCLUDED', true);
