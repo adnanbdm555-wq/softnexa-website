@@ -44,7 +44,7 @@ if (!empty($_GET['print_proposal'])) {
     <?= $pr['full_proposal_html'] ?: ('<pre style="white-space:pre-wrap;font-family:inherit">' . e($pr['whatsapp_pitch']) . '</pre>') ?>
     <div class="ft">
       <div><b>SoftNexa Solutions</b> · Karachi, Pakistan (PK · UAE · UK · USA)</div>
-      <div><b>WhatsApp:</b> +92 335 5556290 &nbsp;|&nbsp; <b>Call:</b> +92 333 2321200 &nbsp;|&nbsp; softnexasolution.com</div>
+      <div><b>WhatsApp / Call:</b> +92 335 5556290 &nbsp;|&nbsp; softnexasolution.com</div>
     </div></body></html><?php
     exit;
 }

@@ -367,8 +367,8 @@ if ($isHumanRequest) {
         set_setting('wa_paused_phones', json_encode(array_values($pausedPhones)));
     }
     $aiReply = $quickIsRomanUrdu
-        ? "Ji bilkul! Main aapki chat hamari senior team ko hand over kar raha hoon. 🤝\n\nTab tak yeh 2-min Brief Form fill kar dein taake hum tayyari ke sath call karein: https://softnexasolution.com/brief\nDirect Call: *+92 333 2321200*"
-        : "Sure! I'm connecting you with our senior consultant now. 🤝\n\nMeanwhile, please fill this 2-min Project Brief Form so we can prepare before calling: https://softnexasolution.com/brief\nDirect Call: *+92 333 2321200*";
+        ? "Ji bilkul! Main aapki chat hamari senior team ko hand over kar raha hoon. 🤝\n\nTab tak yeh 2-min Brief Form fill kar dein taake hum tayyari ke sath call karein: https://softnexasolution.com/brief\nDirect Call: *+92 335 5556290*"
+        : "Sure! I'm connecting you with our senior consultant now. 🤝\n\nMeanwhile, please fill this 2-min Project Brief Form so we can prepare before calling: https://softnexasolution.com/brief\nDirect Call: *+92 335 5556290*";
     send_meta_whatsapp_message($senderPhone, $aiReply, $recipientPhoneId);
     http_response_code(200);
     echo json_encode(['status' => 'human_handover_triggered']);
@@ -523,7 +523,7 @@ BEHAVIOR & CONVERSATION RULES:
     }
 
     if ($briefAlreadyShared) {
-        $turnLangDirective .= "\n\nCONTEXT NOTE: You already shared the Brief Form link (https://softnexasolution.com/brief) earlier in this chat — do NOT paste it again unless they ask for it. Focus on answering their exact question directly, and offer direct call *+92 333 2321200* or https://softnexasolution.com/schedule only if they seem ready to talk.";
+        $turnLangDirective .= "\n\nCONTEXT NOTE: You already shared the Brief Form link (https://softnexasolution.com/brief) earlier in this chat — do NOT paste it again unless they ask for it. Focus on answering their exact question directly, and offer direct call *+92 335 5556290* or https://softnexasolution.com/schedule only if they seem ready to talk.";
     }
     if ($demosAlreadyShared) {
         $turnLangDirective .= "\nCONTEXT NOTE: You already shared https://softnexasolution.com/demos earlier — do NOT repeat it unless asked.";
@@ -565,7 +565,7 @@ RULE 4 — NATURAL, CONTEXT-EARNED NEXT STEP:
 - Exploring / General Question: Answer their question directly first, then ask ONE easy, relevant follow-up question about their business or workflow.
 - Demo / Sample Request: Share https://softnexasolution.com/demos (54 live prototypes) directly.
 - Quote / Price / Brief / Ready to Move Forward: Guide them to the 2-Minute Project Brief Form (https://softnexasolution.com/brief) BEFORE pushing a phone call so we prepare their exact scope & fixed quote.
-- Phone Call / Meeting: Share Direct Call *+92 333 2321200* or https://softnexasolution.com/schedule ONLY when they ask to call/talk/meet OR after the Brief Form has already been shared.
+- Phone Call / Meeting: Share Direct Call *+92 335 5556290* or https://softnexasolution.com/schedule ONLY when they ask to call/talk/meet OR after the Brief Form has already been shared.
 
 {$turnLangDirective}";
 }
@@ -808,9 +808,9 @@ if (!$llmSucceeded || empty($aiReply)) {
     // 2. Client Ready for Call / Meeting Scheduling
     elseif ($isCallReady) {
         if ($lang === 'ro') {
-            $aiReply = "Zabardast! Call se pehle yeh 2-min Brief Form fill kar dein taake hum tayyari ke sath baat karein: https://softnexasolution.com/brief\nDirect Call: *+92 333 2321200* | Meet: https://softnexasolution.com/schedule 🤝";
+            $aiReply = "Zabardast! Call se pehle yeh 2-min Brief Form fill kar dein taake hum tayyari ke sath baat karein: https://softnexasolution.com/brief\nDirect Call: *+92 335 5556290* | Meet: https://softnexasolution.com/schedule 🤝";
         } else {
-            $aiReply = "Great! Please fill this 2-min Brief Form first so our team prepares for the call: https://softnexasolution.com/brief\nDirect Call: *+92 333 2321200* | Meet: https://softnexasolution.com/schedule 🤝";
+            $aiReply = "Great! Please fill this 2-min Brief Form first so our team prepares for the call: https://softnexasolution.com/brief\nDirect Call: *+92 335 5556290* | Meet: https://softnexasolution.com/schedule 🤝";
         }
     }
     // 3. Explicit Demo / Sample Request -> Share Live Demos + Brief Form
@@ -928,9 +928,9 @@ if (!$llmSucceeded || empty($aiReply)) {
         }
     } elseif ($isOfficeContact) {
         if ($lang === 'ro') {
-            $aiReply = "Hamari Karachi team se connect hone se pehle yeh 2-min Brief Form fill kar dein taake hum exact plan ke sath call karein: https://softnexasolution.com/brief\nDirect Call: *+92 333 2321200* | Meet: https://softnexasolution.com/schedule 🤝";
+            $aiReply = "Hamari Karachi team se connect hone se pehle yeh 2-min Brief Form fill kar dein taake hum exact plan ke sath call karein: https://softnexasolution.com/brief\nDirect Call: *+92 335 5556290* | Meet: https://softnexasolution.com/schedule 🤝";
         } else {
-            $aiReply = "Before our Karachi team connects, please fill this 2-min Brief Form so we come prepared: https://softnexasolution.com/brief\nDirect Call: *+92 333 2321200* | Meet: https://softnexasolution.com/schedule 🤝";
+            $aiReply = "Before our Karachi team connects, please fill this 2-min Brief Form so we come prepared: https://softnexasolution.com/brief\nDirect Call: *+92 335 5556290* | Meet: https://softnexasolution.com/schedule 🤝";
         }
     }
     // 8. Client Replied "Interested" / "Yes" / "Details" -> Brief Form FIRST!

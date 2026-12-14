@@ -144,7 +144,7 @@ Based on a real WhatsApp lead's chat transcript, prepare a ready-to-send custom 
 RETURN STRICT JSON ONLY with these exact keys:
 {
   \"detected_service\": \"Short tailored project title (e.g., 24/7 WhatsApp AI Sales Bot + CRM or Multi-Branch Retail POS & ERP)\",
-  \"whatsapp_pitch\": \"Ready-to-send WhatsApp proposal message (160-240 words, single *asterisks* for bold, NO **double stars**, clean emojis, includes: 1) Warm greeting to client, 2) 4 tailored deliverables/modules based on what they asked, 3) 2-3 week milestone timeline, 4) Suggested fixed investment range + optional monthly support retainer using {$priceGuide}, 5) Clear next step: 10-min Live Demo call at +92 333 2321200 or confirm 50% kickoff to start this week)\",
+  \"whatsapp_pitch\": \"Ready-to-send WhatsApp proposal message (160-240 words, single *asterisks* for bold, NO **double stars**, clean emojis, includes: 1) Warm greeting to client, 2) 4 tailored deliverables/modules based on what they asked, 3) 2-3 week milestone timeline, 4) Suggested fixed investment range + optional monthly support retainer using {$priceGuide}, 5) Clear next step: 10-min Live Demo call at +92 335 5556290 or confirm 50% kickoff to start this week)\",
   \"full_proposal_html\": \"Clean executive HTML body (ONLY <h3>, <p>, <ul>, <li>, <table>, <tr>, <th>, <td>, <strong> — NO html/head/body/script tags) containing: Executive Summary, Tailored Scope & Modules, 3-Week Delivery Roadmap table, Investment & Payment Milestones ({$priceGuide}), and 100% Source Code Ownership Guarantee.\"
 }
 
@@ -222,7 +222,7 @@ WhatsApp Chat Transcript:
             . "⚡ *Delivery Timeline:* 2–3 Weeks (weekly live staging demos)\n"
             . "💼 *Estimated Investment:* {$priceGuide}\n"
             . "🔒 *100% Custom Code Ownership* — zero per-user seat fees.\n\n"
-            . "Kya hum aaj 10-min Live Demo call kar lein taake final scope lock karein? Direct Call: *+92 333 2321200* | Demos: https://softnexasolution.com/demos 🚀";
+            . "Kya hum aaj 10-min Live Demo call kar lein taake final scope lock karein? Direct Call: *+92 335 5556290* | Demos: https://softnexasolution.com/demos 🚀";
         $fullHtml = "<h3>Executive Proposal for " . htmlspecialchars($clientName) . "</h3>"
             . "<p>SoftNexa Solutions proposes a bespoke, cloud-hosted software and AI automation solution tailored to your operational workflows, delivered in 2–3 weeks with weekly live staging previews.</p>"
             . "<h3>Core Deliverables</h3><ul><li>Custom Web Portal &amp; Admin Dashboard</li><li>24/7 Official Meta WhatsApp AI Assistant &amp; CRM Sync</li><li>Role-based Staff Access &amp; Live Reporting</li><li>Cloud Deployment, SSL &amp; Post-Launch Support</li></ul>"
