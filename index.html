@@ -2779,16 +2779,15 @@ table.sdt .mu{color:var(--muted)}
 .sx-reels-nav{display:inline-flex;align-items:center;gap:6px}
 .sx-reels-btn{width:30px;height:30px;border-radius:999px;border:1px solid rgba(110,75,255,.3);background:rgba(255,255,255,.92);color:var(--ink);font-size:1rem;font-weight:800;line-height:1;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 6px 14px -8px rgba(15,23,42,.3);transition:all .18s ease}
 .sx-reels-btn:hover{background:var(--iris);color:#fff;border-color:var(--iris);transform:translateY(-1px)}
-.sx-reels-rail{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-behavior:smooth;padding:4px 2px 8px;scrollbar-width:none;-ms-overflow-style:none}
+.sx-reels-rail{display:flex;gap:14px;overflow-x:auto;padding:4px 2px 8px;scrollbar-width:none;-ms-overflow-style:none}
 .sx-reels-rail::-webkit-scrollbar{display:none}
-.sx-reel-frame{position:relative;flex:0 0 168px;aspect-ratio:9/15.2;border-radius:18px;overflow:hidden;background:linear-gradient(160deg,#0E0B26 0%,#1A1542 100%);border:1.5px solid rgba(110,75,255,.32);box-shadow:0 14px 30px -14px rgba(15,23,42,.45);cursor:pointer;scroll-snap-align:start;transition:transform .22s ease,border-color .22s ease,box-shadow .22s ease}
+.sx-reel-frame{position:relative;flex:0 0 168px;aspect-ratio:9/15.2;border-radius:18px;overflow:hidden;background:linear-gradient(160deg,#0E0B26 0%,#1A1542 100%);border:1.5px solid rgba(110,75,255,.32);box-shadow:0 14px 30px -14px rgba(15,23,42,.45);cursor:pointer;transition:transform .22s ease,border-color .22s ease,box-shadow .22s ease}
 .sx-reel-frame:hover{transform:translateY(-4px) scale(1.015);border-color:var(--iris);box-shadow:0 20px 38px -12px rgba(110,75,255,.48)}
 .sx-reel-frame video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;background:#0B0A1F}
 .sx-reel-frame::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(8,6,22,.32) 0%,rgba(8,6,22,0) 36%,rgba(8,6,22,.22) 60%,rgba(8,6,22,.92) 100%);pointer-events:none}
 .sx-reel-badge{position:absolute;top:9px;left:9px;z-index:2;display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:999px;background:rgba(11,10,31,.72);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.18);color:#fff;font-size:.63rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
-.sx-reel-play{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);z-index:2;width:44px;height:44px;border-radius:999px;background:rgba(110,75,255,.86);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border:2px solid rgba(255,255,255,.85);color:#fff;display:flex;align-items:center;justify-content:center;font-size:1rem;padding-left:3px;box-shadow:0 10px 24px rgba(0,0,0,.45);transition:transform .2s ease,opacity .2s ease,background .2s ease}
-.sx-reel-frame:hover .sx-reel-play{transform:translate(-50%,-50%) scale(1.1);background:#6E4BFF}
-.sx-reel-frame.is-previewing .sx-reel-play{opacity:.25}
+.sx-reel-play{position:absolute;top:9px;right:9px;z-index:2;width:28px;height:28px;border-radius:999px;background:rgba(110,75,255,.85);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border:1.5px solid rgba(255,255,255,.8);color:#fff;display:flex;align-items:center;justify-content:center;font-size:.7rem;padding-left:2px;box-shadow:0 6px 16px rgba(0,0,0,.4);transition:transform .2s ease,background .2s ease}
+.sx-reel-frame:hover .sx-reel-play{transform:scale(1.12);background:#6E4BFF}
 .sx-reel-meta{position:absolute;left:10px;right:10px;bottom:10px;z-index:2;color:#fff;text-align:left}
 .sx-reel-meta b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-family:var(--font-display);font-size:.8rem;font-weight:700;line-height:1.25;color:#fff;text-shadow:0 2px 8px rgba(0,0,0,.6)}
 .sx-reel-meta span{display:block;margin-top:3px;font-size:.65rem;font-weight:600;color:#93C5FD;letter-spacing:.02em}
@@ -8549,15 +8548,18 @@ function initHomeReels(scope){
     if(!Array.isArray(videos) || !videos.length) return;
     var rail = document.createElement('div');
     rail.className = 'sx-reels-rail';
-    rail.innerHTML = videos.map(function(v, idx){
-      var src = escHtml(v.url) + '#t=0.5';
+    var cardHtml = function(v, idx){
+      var src = escHtml(v.url);
       return '<div class="sx-reel-frame" data-idx="'+idx+'" role="button" tabindex="0" aria-label="Play '+escHtml(v.title)+'">'+
-        '<video muted playsinline loop preload="metadata" src="'+src+'"></video>'+
+        '<video autoplay muted playsinline loop preload="metadata" src="'+src+'"></video>'+
         '<span class="sx-reel-badge">▶ Reel</span>'+
-        '<div class="sx-reel-play">▶</div>'+
-        '<div class="sx-reel-meta"><b>'+escHtml(v.title)+'</b><span>Tap to watch with sound</span></div>'+
+        '<div class="sx-reel-play" title="Tap for sound">🔊</div>'+
+        '<div class="sx-reel-meta"><b>'+escHtml(v.title)+'</b><span>Tap for full sound</span></div>'+
       '</div>';
-    }).join('');
+    };
+    var baseCards = videos.map(cardHtml).join('');
+    // Duplicate cards when 3+ videos exist for seamless infinite auto-scroll loop
+    rail.innerHTML = videos.length >= 3 ? (baseCards + baseCards) : baseCards;
     host.innerHTML = '';
     host.appendChild(rail);
     var nav = document.getElementById('sx-reels-nav');
@@ -8569,6 +8571,7 @@ function initHomeReels(scope){
       if(nextB) nextB.onclick = function(){ rail.scrollBy({left:360,behavior:'smooth'}); };
     }
     var activeIdx = 0;
+    var scrollPaused = false;
     function openAt(i){
       activeIdx = (i + videos.length) % videos.length;
       var v = videos[activeIdx];
@@ -8592,15 +8595,65 @@ function initHomeReels(scope){
     }
     rail.querySelectorAll('.sx-reel-frame').forEach(function(card){
       var idx = parseInt(card.getAttribute('data-idx'),10) || 0;
-      var vid = card.querySelector('video');
-      card.addEventListener('mouseenter',function(){
-        if(vid){ card.classList.add('is-previewing'); var pr = vid.play(); if(pr && pr.catch) pr.catch(function(){}); }
-      });
-      card.addEventListener('mouseleave',function(){
-        if(vid){ card.classList.remove('is-previewing'); try{ vid.pause(); }catch(e){} }
-      });
       card.addEventListener('click',function(){ openAt(idx); });
       card.addEventListener('keydown',function(ev){ if(ev.key==='Enter'||ev.key===' '){ ev.preventDefault(); openAt(idx); } });
+    });
+
+    // Smart IntersectionObserver: auto-play visible frames (muted) and pause offscreen ones for 60fps speed
+    var io = null;
+    if('IntersectionObserver' in window){
+      io = new IntersectionObserver(function(entries){
+        entries.forEach(function(en){
+          var vid = en.target;
+          if(en.isIntersecting){
+            vid.muted = true;
+            var pr = vid.play();
+            if(pr && pr.catch) pr.catch(function(){});
+          } else {
+            try{ vid.pause(); }catch(e){}
+          }
+        });
+      }, {root: rail, rootMargin: '80px', threshold: 0.15});
+      rail.querySelectorAll('video').forEach(function(v){ io.observe(v); });
+    } else {
+      rail.querySelectorAll('video').forEach(function(v){
+        v.muted = true;
+        var pr = v.play();
+        if(pr && pr.catch) pr.catch(function(){});
+      });
+    }
+
+    // Smooth continuous infinite auto-scroll (pauses on hover, touch, or open modal)
+    rail.addEventListener('mouseenter',function(){ scrollPaused = true; });
+    rail.addEventListener('mouseleave',function(){ scrollPaused = false; });
+    rail.addEventListener('touchstart',function(){ scrollPaused = true; }, {passive:true});
+    rail.addEventListener('touchend',function(){ setTimeout(function(){ scrollPaused = false; }, 1400); }, {passive:true});
+    var rafId = 0;
+    var lastTs = 0;
+    function tick(ts){
+      if(!document.body.contains(rail)) return;
+      if(!lastTs) lastTs = ts;
+      var dt = Math.min(48, ts - lastTs);
+      lastTs = ts;
+      var modalEl = document.getElementById('sx-reel-modal');
+      var modalOpen = !!(modalEl && modalEl.classList.contains('open'));
+      if(!scrollPaused && !modalOpen && !reduce){
+        rail.scrollLeft += dt * 0.042; // smooth ~42px/sec glide
+        if(videos.length >= 3){
+          var half = rail.scrollWidth / 2;
+          if(half > 0 && rail.scrollLeft >= half){
+            rail.scrollLeft -= half;
+          }
+        } else if(rail.scrollLeft + rail.clientWidth >= rail.scrollWidth - 2){
+          rail.scrollLeft = 0;
+        }
+      }
+      rafId = requestAnimationFrame(tick);
+    }
+    rafId = requestAnimationFrame(tick);
+    cleanups.push(function(){
+      if(rafId) cancelAnimationFrame(rafId);
+      if(io) io.disconnect();
     });
   }
   if(Array.isArray(window.__sxHomeReelsCache) && window.__sxHomeReelsCache.length){
