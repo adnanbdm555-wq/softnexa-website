@@ -4384,24 +4384,25 @@ function procBlock(){
 }
 
 function workGrid(n){
-  var svcMap = {
-    'Custom software': 'assets/services/custom-software.jpg',
-    'E-commerce': 'assets/services/ecommerce.jpg',
-    'Mobile apps': 'assets/services/mobile-apps.jpg',
-    'Web apps': 'assets/services/web-apps.jpg',
-    'AI & automation': 'assets/services/ai-automation.jpg',
-    'Data & dashboards': 'assets/services/data-dashboards.jpg'
+  var vidMap = {
+    'Custom software': 'assets/work/videos/softnexa-01-custom-software-voiceover.mp4',
+    'E-commerce': 'assets/work/videos/softnexa-02-ecommerce-voiceover.mp4',
+    'Mobile apps': 'assets/work/videos/softnexa-03-mobile-apps-voiceover.mp4',
+    'Web apps': 'assets/work/videos/softnexa-04-web-apps-voiceover.mp4',
+    'AI & automation': 'assets/work/videos/softnexa-05-ai-automation-voiceover.mp4',
+    'Data & dashboards': 'assets/work/videos/softnexa-06-data-dashboards-voiceover.mp4'
   };
   return '<div class="grid3">'+WORK.slice(0,n||WORK.length).map(function(w,i){
-    var imgSrc = svcMap[w[4]] || ('assets/services/'+slugify(w[4])+'.jpg');
-    return '<a class="wcard rv d'+(i%3+1)+'" href="#/contact" data-nav>'+
-      '<div class="wtop">'+
-      '<img src="'+imgSrc+'" alt="'+esc(w[2])+'" loading="lazy" decoding="async">'+
-      '<span class="mesh" style="background:'+w[5]+';opacity:.5"></span>'+
-      '<span class="num">'+w[4]+'</span></div>'+
-      '<div class="wbody"><h3>'+w[2]+'</h3><p>'+w[3]+'</p>'+
+    var vSrc = vidMap[w[4]] || '';
+    return '<div class="wcard rv d'+(i%3+1)+'" style="cursor:pointer">'+
+      '<div class="sx-ind-vid" style="margin:0;border-radius:0;border:0;border-bottom:1px solid rgba(110,75,255,.2)">'+
+        '<video autoplay muted playsinline loop preload="metadata" src="'+vSrc+'"></video>'+
+        '<span class="num" style="position:absolute;top:10px;left:10px;z-index:3">'+w[4]+'</span>'+
+        '<button type="button" class="sx-ind-mute" aria-label="Toggle sound" title="Toggle sound">🔇</button>'+
+      '</div>'+
+      '<a class="wbody" href="#/contact" data-nav style="display:block;text-decoration:none;color:inherit"><h3>'+w[2]+'</h3><p>'+w[3]+'</p>'+
       '<div class="tags">'+w[6].map(function(t){return '<span class="tag">'+t+'</span>'}).join('')+'</div>'+
-      '</div></a>';
+      '</a></div>';
   }).join('')+'</div>';
 }
 
@@ -8759,7 +8760,7 @@ function render(){
   window.scrollTo(0,0);
   boot(app);
   if(r.page==='home') initHomeReels(app);
-  if(r.page==='industries') initIndustryVideos(app);
+  initIndustryVideos(app);
   if(!window.__sxSkipPV){
     track('pageview',document.title);
     try{
