@@ -39,6 +39,51 @@ function init_reels_queue_table() {
         if (!$colChk || $colChk->rowCount() === 0) {
             db()->exec("ALTER TABLE social_reels_queue ADD COLUMN li_post_id VARCHAR(160) DEFAULT '' AFTER ig_media_id");
         }
+
+        // One-time idempotent queue seed for the 6 Work / Service Voiceover Videos (with exact PDF captions)
+        if (setting('seeded_work_6_reels_v1', '') !== '1') {
+            $workReels = [
+                [
+                    'title'   => 'Custom Software – From WhatsApp & Excel to One ERP | SoftNexa',
+                    'url'     => 'https://softnexasolution.com/assets/work/videos/softnexa-01-custom-software-voiceover.mp4',
+                    'caption' => "🏢 Branches WhatsApp groups aur Excel sheets par chal rahi hain?\n\nSoftNexa aap ke business ke hisaab se custom software banata hai — sab branches ek system mein.\n\n✅ Multi-branch ERP — har branch ka data ek jagah\n✅ Dispatch control — har order ka status live\n✅ Live reports — roz ka hisaab ek click mein\n\n📲 Free live demo ke liye WhatsApp karein: +92 335 5556290\n🌐 softnexasolution.com\n\n#SoftNexa #CustomSoftware #ERP #SoftwareDevelopment #BusinessAutomation #Laravel #Pakistan #Karachi"
+                ],
+                [
+                    'title'   => 'E-commerce Solutions – COD, Courier & RTO Under Control | SoftNexa',
+                    'url'     => 'https://softnexasolution.com/assets/work/videos/softnexa-02-ecommerce-voiceover.mp4',
+                    'caption' => "🛍️ COD orders aa rahe hain, lekin parcel wapas bhi utne hi aa rahe hain?\n\nSoftNexa aap ka e-commerce store banata hai jahan COD, courier aur returns sab control mein hon.\n\n✅ Storefront — fast aur aap ke brand jaisa\n✅ COD — orders ka confirmation aur tracking\n✅ Courier API — booking aur tracking automatic\n\n📲 Free live demo ke liye WhatsApp karein: +92 335 5556290\n🌐 softnexasolution.com\n\n#SoftNexa #Ecommerce #OnlineStore #COD #PakistaniBrands #OnlineBusiness #NextJS #Pakistan #Karachi"
+                ],
+                [
+                    'title'   => 'Mobile Apps for Field Teams – Works Offline | SoftNexa',
+                    'url'     => 'https://softnexasolution.com/assets/work/videos/softnexa-03-mobile-apps-voiceover.mp4',
+                    'caption' => "📱 Technicians abhi bhi paper job sheets bharte hain aur office tak der se pohnchti hain?\n\nSoftNexa field teams ke liye mobile app banata hai — internet na ho tab bhi chale.\n\n✅ Job sheets — checklist phone par\n✅ Offline mode — net aate hi auto sync\n✅ e-POD — customer ka signature aur job close\n\n📲 Free live demo ke liye WhatsApp karein: +92 335 5556290\n🌐 softnexasolution.com\n\n#SoftNexa #MobileApp #AppDevelopment #Flutter #FieldService #Android #iOS #Pakistan #Karachi"
+                ],
+                [
+                    'title'   => 'Web Apps – Every Branch, One Record | SoftNexa',
+                    'url'     => 'https://softnexasolution.com/assets/work/videos/softnexa-04-web-apps-voiceover.mp4',
+                    'caption' => "💻 Har branch ka apna alag database — aur ek hi customer ke chaar records?\n\nSoftNexa web app mein saari branches ka data ek jagah, har customer ka ek record.\n\n✅ Ek record — har customer ki poori history\n✅ Billing — har branch ki billing ek system mein\n✅ Browser se chale — install ki zaroorat nahi\n\n📲 Free live demo ke liye WhatsApp karein: +92 335 5556290\n🌐 softnexasolution.com\n\n#SoftNexa #WebApp #WebDevelopment #React #SaaS #BusinessSoftware #Pakistan #Karachi"
+                ],
+                [
+                    'title'   => 'AI & Automation – Invoices Read & Posted Automatically | SoftNexa',
+                    'url'     => 'https://softnexasolution.com/assets/work/videos/softnexa-05-ai-automation-voiceover.mp4',
+                    'caption' => "🧾 Har mahine sainkron supplier invoices haath se type ho rahi hain?\n\nSoftNexa AI automation se invoices khud parhi jati hain aur ERP mein post hoti hain.\n\n✅ OCR — scanned ya PDF invoice se data nikale\n✅ AI agents — check aur match khud kare\n✅ ERP sync — entry seedha aap ke system mein\n\n📲 Free live demo ke liye WhatsApp karein: +92 335 5556290\n🌐 softnexasolution.com\n\n#SoftNexa #AI #Automation #ArtificialIntelligence #OCR #AIAgents #Accounting #Pakistan #Karachi"
+                ],
+                [
+                    'title'   => 'Data & Dashboards – From Spreadsheets to Live Dashboards | SoftNexa',
+                    'url'     => 'https://softnexasolution.com/assets/work/videos/softnexa-06-data-dashboards-voiceover.mp4',
+                    'caption' => "📊 Board meeting se pehle 9 spreadsheets jod kar report banti hai?\n\nSoftNexa aap ka saara data ek pipeline mein laata hai aur live dashboard banata hai.\n\n✅ Data pipeline — har source ka data ek jagah\n✅ Live dashboards — revenue, cost aur margin real-time\n✅ Board reports — ek click mein tayyar\n\n📲 Free live demo ke liye WhatsApp karein: +92 335 5556290\n🌐 softnexasolution.com\n\n#SoftNexa #Dashboards #DataAnalytics #BusinessIntelligence #BI #DataDriven #Pakistan #Karachi"
+                ]
+            ];
+            $chkStmt = db()->prepare("SELECT id FROM social_reels_queue WHERE title = ? OR video_url = ? LIMIT 1");
+            $insStmt = db()->prepare("INSERT INTO social_reels_queue (title, video_url, caption, status) VALUES (?, ?, ?, 'queued')");
+            foreach ($workReels as $wr) {
+                $chkStmt->execute([$wr['title'], $wr['url']]);
+                if (!$chkStmt->fetch()) {
+                    $insStmt->execute([$wr['title'], $wr['url'], $wr['caption']]);
+                }
+            }
+            set_setting('seeded_work_6_reels_v1', '1');
+        }
     } catch (Exception $e) {
         error_log('init_reels_queue_table error: ' . $e->getMessage());
     }
