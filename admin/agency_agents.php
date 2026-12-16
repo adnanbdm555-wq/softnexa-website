@@ -972,6 +972,61 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && csrf_ok()) {
             db()->prepare("DELETE FROM blog_posts WHERE id = ?")->execute([$delBid]);
             $runNotice = '🗑️ Blog post deleted.';
         }
+    } elseif ($action === 'generate_gbp_review_reply') {
+        $revName = trim((string)($_POST['gbp_reviewer_name'] ?? 'Valued Client'));
+        $revStars = max(1, min(5, (int)($_POST['gbp_stars'] ?? 5)));
+        $revText = trim((string)($_POST['gbp_review_text'] ?? ''));
+        $gKey = trim((string)setting('gemini_api_key', getenv('GEMINI_API_KEY') ?: ''));
+        $gbpReply = '';
+        if ($gKey !== '') {
+            $gPrompt = "You are Adnan from SoftNexa Solutions (Karachi, Pakistan — custom software, websites, ERP/POS & 24/7 WhatsApp AI Bots).
+Write a warm, authentic, concise Google Business Profile owner reply (2 to 4 sentences, 35-65 words, NO markdown **stars**, max 1 emoji) to this Google review:
+- Reviewer Name: {$revName}
+- Rating: {$revStars}/5 stars
+- Review Text: " . ($revText !== '' ? $revText : '(Star-only rating with no comment)') . "
+
+RULES:
+1. Thank {$revName} warmly by name.
+2. If 4-5 stars: naturally include 1 relevant local SEO phrase (like 'SoftNexa Solutions team in Karachi' or 'custom software & WhatsApp AI automation') without sounding spammy.
+3. If 1-3 stars: apologize sincerely, stay calm and professional, and invite them to resolve it directly on WhatsApp/Call +92 335 5556290.
+4. Match the reviewer's language (English or Roman Urdu).";
+            $gModels = array_values(array_unique(array_filter([
+                trim((string)setting('gemini_working_model', '')),
+                'v1beta/models/gemini-2.5-flash',
+                'v1beta/models/gemini-2.0-flash',
+                'v1beta/models/gemini-2.5-flash-lite'
+            ])));
+            $gPayload = json_encode([
+                'contents' => [['role' => 'user', 'parts' => [['text' => $gPrompt]]]],
+                'generationConfig' => ['temperature' => 0.65, 'maxOutputTokens' => 300]
+            ]);
+            foreach ($gModels as $gm) {
+                $chG = curl_init("https://generativelanguage.googleapis.com/{$gm}:generateContent?key=" . urlencode($gKey));
+                curl_setopt_array($chG, [
+                    CURLOPT_POST => true,
+                    CURLOPT_POSTFIELDS => $gPayload,
+                    CURLOPT_RETURNTRANSFER => true,
+                    CURLOPT_TIMEOUT => 14,
+                    CURLOPT_SSL_VERIFYPEER => false,
+                    CURLOPT_HTTPHEADER => ['Content-Type: application/json']
+                ]);
+                $gRes = curl_exec($chG);
+                $gCode = (int)curl_getinfo($chG, CURLINFO_HTTP_CODE);
+                curl_close($chG);
+                if ($gCode === 200 && $gRes) {
+                    $gj = json_decode($gRes, true);
+                    $gt = trim((string)($gj['candidates'][0]['content']['parts'][0]['text'] ?? ''));
+                    if ($gt !== '') { $gbpReply = str_replace('**', '', $gt); break; }
+                }
+            }
+        }
+        if ($gbpReply === '') {
+            $gbpReply = $revStars >= 4
+                ? "Thank you so much, {$revName}, for the wonderful {$revStars}-star review! The entire SoftNexa Solutions team in Karachi truly appreciates your trust in our custom software and AI automation work. We are always here whenever your business needs us — feel free to reach out anytime at +92 335 5556290! 🙏"
+                : "Thank you for sharing your feedback, {$revName}. We sincerely apologize if your experience fell short of expectations. Please reach out directly to our management team on WhatsApp/Call at +92 335 5556290 so we can make this right for you immediately.";
+        }
+        $gbpGeneratedReply = $gbpReply;
+        $runNotice = '⭐ Google Review SEO Reply ready! Copy kar ke Google Business Profile par paste kar dein.';
     } elseif ($action === 'run_auto_reel_now') {
         $pubRes = publish_next_auto_reel(true, (int)($_POST['reel_id'] ?? 0));
         if (!empty($pubRes['ok'])) {
@@ -1596,6 +1651,51 @@ try {
         </div>
       </div>
     <?php endforeach; ?>
+  </div>
+  <?php endif; ?>
+</div>
+
+<!-- ⭐ GOOGLE BUSINESS PROFILE REVIEW REPLY AI AGENT -->
+<div class="card" id="gbp-review-agent" style="margin-bottom:20px;border:1.5px solid rgba(245,158,11,.4);background:linear-gradient(135deg,rgba(245,158,11,.05) 0%,rgba(110,75,255,.04) 100%)">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px">
+    <div>
+      <h2 style="margin:0;font-size:1.06rem;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <span>⭐</span> <span>Google Business Profile Review Reply AI Agent</span>
+        <span style="font-size:.74rem;padding:2px 9px;border-radius:99px;font-weight:700;background:rgba(245,158,11,.16);color:#b45309">Local SEO Boost</span>
+      </h2>
+      <span style="font-size:.79rem;color:var(--mut)">Koi bhi Google Review paste karein — AI 2 second mein warm, <b>Local-SEO-optimized owner reply</b> (Karachi, Custom Software, WhatsApp AI Bot keywords ke sath) tayyar kar dega!</span>
+    </div>
+    <a href="https://business.google.com/" target="_blank" rel="noopener" class="btn sm" style="padding:6px 12px;font-size:.76rem;text-decoration:none">📍 Open Google Profile ↗</a>
+  </div>
+  <form method="post" style="display:grid;grid-template-columns:1fr 120px 2fr auto;gap:8px;align-items:end;margin-bottom:<?= !empty($gbpGeneratedReply) ? '10px' : '0' ?>">
+    <input type="hidden" name="csrf" value="<?= e(csrf()) ?>">
+    <input type="hidden" name="action" value="generate_gbp_review_reply">
+    <div>
+      <label style="display:block;font-size:.72rem;font-weight:700;margin-bottom:3px">Reviewer Name</label>
+      <input type="text" name="gbp_reviewer_name" value="<?= e($_POST['gbp_reviewer_name'] ?? '') ?>" placeholder="e.g. Ali Khan" style="width:100%;padding:7px 10px;border-radius:8px;border:1px solid var(--line);font-size:.82rem">
+    </div>
+    <div>
+      <label style="display:block;font-size:.72rem;font-weight:700;margin-bottom:3px">Stars</label>
+      <select name="gbp_stars" style="width:100%;padding:7px 8px;border-radius:8px;border:1px solid var(--line);font-size:.82rem">
+        <option value="5" <?= (($_POST['gbp_stars'] ?? '5') == '5') ? 'selected' : '' ?>>⭐⭐⭐⭐⭐ 5</option>
+        <option value="4" <?= (($_POST['gbp_stars'] ?? '') == '4') ? 'selected' : '' ?>>⭐⭐⭐⭐ 4</option>
+        <option value="3" <?= (($_POST['gbp_stars'] ?? '') == '3') ? 'selected' : '' ?>>⭐⭐⭐ 3</option>
+        <option value="2" <?= (($_POST['gbp_stars'] ?? '') == '2') ? 'selected' : '' ?>>⭐⭐ 2</option>
+        <option value="1" <?= (($_POST['gbp_stars'] ?? '') == '1') ? 'selected' : '' ?>>⭐ 1</option>
+      </select>
+    </div>
+    <div>
+      <label style="display:block;font-size:.72rem;font-weight:700;margin-bottom:3px">Google Review Text (optional for star-only)</label>
+      <input type="text" name="gbp_review_text" value="<?= e($_POST['gbp_review_text'] ?? '') ?>" placeholder="Client ka Google review yahan paste karein..." style="width:100%;padding:7px 10px;border-radius:8px;border:1px solid var(--line);font-size:.82rem">
+    </div>
+    <button type="submit" class="btn sm" style="background:linear-gradient(135deg,#d97706,#6E4BFF);color:#fff;border:0;padding:8px 14px;font-weight:700;white-space:nowrap">✨ Draft Reply</button>
+  </form>
+  <?php if (!empty($gbpGeneratedReply)): ?>
+  <div style="padding:10px 12px;border-radius:10px;background:rgba(255,255,255,.85);border:1px solid rgba(245,158,11,.4)">
+    <textarea id="gbp-reply-out" rows="3" style="width:100%;border:0;background:transparent;font-family:inherit;font-size:.84rem;line-height:1.45;resize:vertical"><?= e($gbpGeneratedReply) ?></textarea>
+    <div style="display:flex;justify-content:flex-end;margin-top:6px">
+      <button type="button" class="btn sm" style="background:#059669;color:#fff;border:0;padding:6px 14px;font-weight:700" onclick="navigator.clipboard.writeText(document.getElementById('gbp-reply-out').value);this.textContent='✅ Copied! Paste on Google'">📋 Copy Owner Reply</button>
+    </div>
   </div>
   <?php endif; ?>
 </div>
