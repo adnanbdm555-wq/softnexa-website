@@ -3,63 +3,81 @@
   <!-- Main Homepage & Clean Core Routes -->
   <url>
     <loc>https://softnexasolution.com/</loc>
-    <lastmod>2026-11-30</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>daily</changefreq>
     <priority>1.0</priority>
   </url>
   <url>
     <loc>https://softnexasolution.com/demos</loc>
-    <lastmod>2026-11-30</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.95</priority>
   </url>
   <url>
     <loc>https://softnexasolution.com/industries</loc>
-    <lastmod>2026-11-30</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
   </url>
   <url>
     <loc>https://softnexasolution.com/pricing</loc>
-    <lastmod>2026-11-30</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://softnexasolution.com/work</loc>
+    <lastmod>2026-12-16</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://softnexasolution.com/blog</loc>
+    <lastmod>2026-12-16</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.92</priority>
+  </url>
+  <url>
+    <loc>https://softnexasolution.com/brief</loc>
+    <lastmod>2026-12-16</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.85</priority>
   </url>
 
   <!-- Dedicated High-Intent SEO / AEO / GEO Service Landing Pages -->
   <url>
     <loc>https://softnexasolution.com/whatsapp-ai-bot.html</loc>
-    <lastmod>2026-11-30</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.95</priority>
   </url>
   <url>
     <loc>https://softnexasolution.com/ecommerce-development.html</loc>
-    <lastmod>2026-11-30</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.95</priority>
   </url>
   <url>
     <loc>https://softnexasolution.com/custom-erp-software.html</loc>
-    <lastmod>2026-11-30</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.95</priority>
   </url>
   <url>
     <loc>https://softnexasolution.com/dubai-software-agency.html</loc>
-    <lastmod>2026-11-30</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.95</priority>
   </url>
   <url>
     <loc>https://softnexasolution.com/uk-europe-software-agency.html</loc>
-    <lastmod>2026-11-30</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.95</priority>
   </url>
   <url>
     <loc>https://softnexasolution.com/usa-software-development-partner.html</loc>
-    <lastmod>2026-11-30</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.95</priority>
   </url>
@@ -67,25 +85,25 @@
   <!-- High-Intent Trending SEO & AEO Guide Pages -->
   <url>
     <loc>https://softnexasolution.com/whatsapp-chatbot-pakistan-guide.html</loc>
-    <lastmod>2026-11-30</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.92</priority>
   </url>
   <url>
     <loc>https://softnexasolution.com/best-software-house-karachi.html</loc>
-    <lastmod>2026-11-30</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.92</priority>
   </url>
   <url>
     <loc>https://softnexasolution.com/restaurant-ordering-system-pakistan.html</loc>
-    <lastmod>2026-11-30</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.90</priority>
   </url>
   <url>
     <loc>https://softnexasolution.com/salon-clinic-booking-software-pakistan.html</loc>
-    <lastmod>2026-11-30</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.90</priority>
   </url>
@@ -93,13 +111,13 @@
   <!-- AI & Legal Discovery Files -->
   <url>
     <loc>https://softnexasolution.com/llms.txt</loc>
-    <lastmod>2026-11-30</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
     <loc>https://softnexasolution.com/privacy.html</loc>
-    <lastmod>2026-11-30</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
   </url>

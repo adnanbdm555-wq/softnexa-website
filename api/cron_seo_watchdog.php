@@ -25,6 +25,8 @@ function run_softnexa_seo_watchdog($sendAlerts = true) {
         ['url' => $base . '/uk-europe-software-agency.html',     'type' => 'html', 'label' => 'GEO Page: UK & Europe',      'need_schema' => true,  'need_pixel' => true],
         ['url' => $base . '/usa-software-development-partner.html','type'=> 'html', 'label' => 'GEO Page: USA Partner',      'need_schema' => true,  'need_pixel' => true],
         ['url' => $base . '/sitemap.xml',                        'type' => 'xml',  'label' => 'XML Sitemap (SEO)',          'need_schema' => false, 'need_pixel' => false],
+        ['url' => $base . '/blog',                               'type' => 'html', 'label' => 'SSR Daily AI Blog (/blog)',  'need_schema' => false, 'need_pixel' => true],
+        ['url' => $base . '/blog-sitemap.xml',                   'type' => 'xml',  'label' => 'Dynamic Blog Sitemap',       'need_schema' => false, 'need_pixel' => false],
         ['url' => $base . '/robots.txt',                         'type' => 'txt',  'label' => 'Robots.txt (Crawlers)',      'need_schema' => false, 'need_pixel' => false],
         ['url' => $base . '/llms.txt',                           'type' => 'txt',  'label' => 'llms.txt (AI/GEO Engines)',  'need_schema' => false, 'need_pixel' => false]
     ];

@@ -50,12 +50,29 @@ if (file_exists($indexFile)) {
     }
 }
 
-// 2.5. Auto-publish today's 1 Daily AI SEO Blog Post (idempotent — runs once per PKT day)
+// 2.5. Auto-publish today's 1 Daily AI SEO Blog Post (detached CLI worker on Linux so curl never times out!)
+@set_time_limit(120);
 try {
-    if (!defined('SOFTNEXA_BLOG_INCLUDED')) define('SOFTNEXA_BLOG_INCLUDED', true);
-    require_once __DIR__ . '/cron_auto_blog.php';
-    $blogRes = generate_and_publish_seo_blog('', false);
-    $actions[] = 'Daily Blog Agent: ' . ($blogRes['message'] ?? 'checked');
+    if (PHP_OS_FAMILY !== 'Windows' && function_exists('exec') && !$isCli) {
+        $disabled = array_map('trim', explode(',', (string)ini_get('disable_functions')));
+        if (!in_array('exec', $disabled, true)) {
+            $blogScript = __DIR__ . '/cron_auto_blog.php';
+            $phpBin = '/usr/bin/php';
+            if (!@is_executable($phpBin)) $phpBin = 'php';
+            @exec(escapeshellcmd($phpBin) . ' ' . escapeshellarg($blogScript) . ' >/dev/null 2>&1 &');
+            $actions[] = 'Daily Blog Agent: detached CLI worker spawned';
+        } else {
+            if (!defined('SOFTNEXA_BLOG_INCLUDED')) define('SOFTNEXA_BLOG_INCLUDED', true);
+            require_once __DIR__ . '/cron_auto_blog.php';
+            $blogRes = generate_and_publish_seo_blog('', false);
+            $actions[] = 'Daily Blog Agent: ' . ($blogRes['message'] ?? 'checked');
+        }
+    } else {
+        if (!defined('SOFTNEXA_BLOG_INCLUDED')) define('SOFTNEXA_BLOG_INCLUDED', true);
+        require_once __DIR__ . '/cron_auto_blog.php';
+        $blogRes = generate_and_publish_seo_blog('', false);
+        $actions[] = 'Daily Blog Agent: ' . ($blogRes['message'] ?? 'checked');
+    }
 } catch (Exception $e) {
     $actions[] = 'Daily Blog Agent note: ' . $e->getMessage();
 }

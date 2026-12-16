@@ -19,10 +19,14 @@
 - **Free 48-Hour Scope Blueprint**: Detailed architecture, module list, and fixed-price roadmap delivered within 48 hours.
 - **Full IP & Code Ownership**: 100% source code and database ownership transferred to the client.
 
-## Live Demos & Direct Contact
+## Live Demos, Blog & Direct Contact
 - Website: https://softnexasolution.com
-- Live Interactive Demos: https://softnexasolution.com/#/demos
-- Book 10-Min Google Meet: https://softnexasolution.com/#/schedule
+- Live Interactive Demos (54): https://softnexasolution.com/demos
+- 12 Industry Video Solutions: https://softnexasolution.com/industries
+- Reference Builds & Work: https://softnexasolution.com/work
+- Daily Engineering & AI Blog: https://softnexasolution.com/blog
+- 2-Minute Project Brief (Free 48-Hr Scope Blueprint): https://softnexasolution.com/brief
+- Book 10-Min Google Meet: https://softnexasolution.com/schedule
 - Direct WhatsApp & Phone: +92 335 5556290 (https://wa.me/923355556290)
 - Email: info@softnexasolution.com | marketing@softnexasolution.com
 - Headquarters: Karachi, Pakistan
