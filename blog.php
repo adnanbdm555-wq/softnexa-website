@@ -85,9 +85,15 @@ function h($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); }
   <meta property="og:description" content="<?= h($pageDesc) ?>">
   <meta property="og:url" content="<?= h($canonicalUrl) ?>">
   <meta property="og:site_name" content="SoftNexa Solutions">
+  <meta property="og:image" content="https://softnexasolution.com/assets/og-image.jpg?v=2">
+  <meta property="og:image:secure_url" content="https://softnexasolution.com/assets/og-image.jpg?v=2">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="<?= h($pageTitle) ?>">
   <meta name="twitter:description" content="<?= h($pageDesc) ?>">
+  <meta name="twitter:image" content="https://softnexasolution.com/assets/og-image.jpg?v=2">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet">
@@ -101,7 +107,6 @@ function h($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); }
   fbq('track','PageView');
   <?php if ($post): ?>fbq('track','ViewContent',{content_name:<?= json_encode($post['title']) ?>,content_category:'blog'});<?php endif; ?>
   </script>
-  <noscript><img height="1" width="1" style="display:none" src="https://www.facebook.com/tr?id=1097643503313381&ev=PageView&noscript=1" alt=""></noscript>
   <?php if ($post): ?>
   <script type="application/ld+json">
   <?= json_encode([
@@ -193,6 +198,7 @@ function h($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); }
   </style>
 </head>
 <body>
+<noscript><img height="1" width="1" style="display:none" src="https://www.facebook.com/tr?id=1097643503313381&ev=PageView&noscript=1" alt=""></noscript>
 <header>
   <div class="wrap nav">
     <a class="brand" href="/">Soft<span class="nx">Nexa</span></a>
