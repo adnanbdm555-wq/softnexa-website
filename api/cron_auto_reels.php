@@ -173,20 +173,20 @@ function escape_linkedin_little_text($text) {
     $text = str_replace('softnexasolution.com/#/demos', 'softnexasolution.com/demos', $text);
     $text = str_replace('softnexasolution.com/#/schedule', 'softnexasolution.com/schedule', $text);
 
-    // Temporarily protect URLs so '_' or '~' or special chars in links are never escaped
+    // Temporarily protect URLs with alphanumeric placeholders (no reserved chars like @)
     $urls = [];
     $text = preg_replace_callback('/https?:\/\/[^\s\)\]\}<>]+/iu', function ($m) use (&$urls) {
         $idx = count($urls);
         $urls[$idx] = $m[0];
-        return '@@LIURL' . $idx . '@@';
+        return 'XLIURL' . $idx . 'X';
     }, $text);
 
-    // Temporarily protect valid #Hashtags (e.g. #SoftNexa) with tokens
+    // Temporarily protect valid #Hashtags (e.g. #SoftNexa) with alphanumeric placeholders
     $hashtags = [];
     $text = preg_replace_callback('/(^|\s)(#[A-Za-z][A-Za-z0-9_]{1,49})\b/u', function ($m) use (&$hashtags) {
         $idx = count($hashtags);
         $hashtags[$idx] = $m[2];
-        return $m[1] . '@@LIHASH' . $idx . '@@';
+        return $m[1] . 'XLIHASH' . $idx . 'X';
     }, $text);
 
     // Escape LinkedIn Little Text reserved characters: \ | { } @ [ ] ( ) < > # * _ ~
@@ -194,10 +194,10 @@ function escape_linkedin_little_text($text) {
 
     // Restore clean #Hashtags & URLs
     foreach ($hashtags as $idx => $tag) {
-        $text = str_replace('@@LIHASH' . $idx . '@@', $tag, $text);
+        $text = str_replace('XLIHASH' . $idx . 'X', $tag, $text);
     }
     foreach ($urls as $idx => $u) {
-        $text = str_replace('@@LIURL' . $idx . '@@', $u, $text);
+        $text = str_replace('XLIURL' . $idx . 'X', $u, $text);
     }
     return mb_substr($text, 0, 2900);
 }
