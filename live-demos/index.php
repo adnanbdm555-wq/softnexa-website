@@ -50,7 +50,7 @@ function h($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); }
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/live-demos/assets/style.css?v=1">
+  <link rel="stylesheet" href="/live-demos/assets/style.css?v=2">
   <script async src="https://www.googletagmanager.com/gtag/js?id=G-4P1MGZ9W6B"></script>
   <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','G-4P1MGZ9W6B');</script>
   <script>
@@ -158,7 +158,7 @@ function h($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); }
 <?php if ($rawApp === 'software'): ?>
 <script src="/live-demos/assets/app-software.js?v=1" defer></script>
 <?php elseif ($rawApp === 'websites' || $rawApp === 'ecommerce'): ?>
-<script src="/live-demos/assets/app-websites-ecom.js?v=1" defer></script>
+<script src="/live-demos/assets/app-websites-ecom.js?v=2" defer></script>
 <?php elseif ($rawApp === 'ai-automation' || $rawApp === 'mobile-apps'): ?>
 <script src="/live-demos/assets/app-ai-mobile.js?v=1" defer></script>
 <?php elseif ($rawApp === 'digital-marketing' || $rawApp === 'design-studio' || $rawApp === 'video-production'): ?>

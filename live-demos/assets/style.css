@@ -143,9 +143,19 @@ button,input,select,textarea{font-family:inherit}
 
 /* Device Viewport Switcher (Websites Demo) */
 .sx-viewport-frame{margin:0 auto;border-radius:18px;border:2px solid rgba(0,229,255,.32);background:#070B14;overflow:hidden;transition:width .35s ease;box-shadow:0 24px 60px rgba(0,0,0,.6)}
-.sx-viewport-bar{display:flex;align-items:center;justify-content:space-between;padding:8px 14px;background:#0B111B;border-bottom:1px solid var(--line);font-family:var(--mono);font-size:.74rem;color:var(--titanium)}
-.sx-dots{display:flex;gap:6px}.sx-dots i{width:10px;height:10px;border-radius:50%;display:block}
-.sx-viewport-body{padding:20px;min-height:520px;max-height:680px;overflow-y:auto}
+.sx-viewport-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 14px;background:#0B111B;border-bottom:1px solid var(--line);font-family:var(--mono);font-size:.72rem;color:var(--titanium)}
+.sx-viewport-url{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center}
+.sx-dots{display:flex;gap:5px;flex-shrink:0}.sx-dots i{width:9px;height:9px;border-radius:50%;display:block}
+.sx-viewport-body{padding:18px;min-height:460px;max-height:660px;overflow-y:auto}
+.sx-viewport-frame[data-vp-mode="tablet"] .sx-viewport-body{padding:14px}
+.sx-viewport-frame[data-vp-mode="tablet"] .sx-grid3{grid-template-columns:repeat(2,minmax(0,1fr))}
+.sx-viewport-frame[data-vp-mode="mobile"] .sx-viewport-body{padding:12px}
+.sx-viewport-frame[data-vp-mode="mobile"] .sx-grid2,
+.sx-viewport-frame[data-vp-mode="mobile"] .sx-grid3{grid-template-columns:1fr !important;gap:10px}
+.sx-viewport-frame[data-vp-mode="mobile"] .sx-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.sx-viewport-frame[data-vp-mode="mobile"] .sx-card{padding:12px}
+.sx-viewport-frame[data-vp-mode="mobile"] .sx-btn{white-space:normal;text-align:center;line-height:1.25}
+.sx-viewport-frame[data-vp-mode="mobile"] .sx-vp-live{display:none}
 
 /* 3D Smartphone Simulator (Mobile Apps Demo) */
 .sx-phone-stage{display:grid;grid-template-columns:280px 1fr;gap:22px;align-items:start}

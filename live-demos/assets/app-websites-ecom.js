@@ -12,6 +12,7 @@
   function initWebsites() {
     var root = document.getElementById('sx-root');
     var sites = [
+      ['schoolerp', '🏫 School ERP Portal'],
       ['corporate', '🏛️ Corporate Website'],
       ['realestate', '🏢 Real Estate Portal'],
       ['education', '🎓 Education Portal'],
@@ -21,13 +22,47 @@
       ['landing', '🚀 High-Converting Landing'],
       ['webapp', '⚡ Business Web App']
     ];
-    var active = 'corporate';
+    var active = 'schoolerp';
     var viewport = '100%';
     var reFilter = 'All';
     var restCart = [];
     var portFilter = 'All';
+    var schStudents = [
+      { id: 1, name: 'Hamza Raza', cls: 'Grade 9', att: 'Present', fee: 'Paid', amt: 12500 },
+      { id: 2, name: 'Fatima Noor', cls: 'Grade 10', att: 'Present', fee: 'Pending', amt: 14000 },
+      { id: 3, name: 'Bilal Ahmed', cls: 'Grade 8', att: 'Absent', fee: 'Pending', amt: 11500 }
+    ];
 
     function renderSiteBody() {
+      if (active === 'schoolerp') {
+        var paidCount = schStudents.filter(function (s) { return s.fee === 'Paid'; }).length;
+        var presCount = schStudents.filter(function (s) { return s.att === 'Present'; }).length;
+        return '<div style="display:grid;gap:12px">' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:8px"><b>🏫 SOFTNEXA SMART SCHOOL ERP</b><span class="sx-tag ok">Parents WhatsApp Sync</span></div>' +
+          '<div class="sx-kpi-grid" style="margin:0">' +
+            '<div class="sx-kpi" style="padding:10px 12px"><small>Students</small><b style="font-size:1.15rem">' + schStudents.length + '</b></div>' +
+            '<div class="sx-kpi" style="padding:10px 12px"><small>Present Today</small><b style="font-size:1.15rem;color:var(--mint)">' + presCount + '/' + schStudents.length + '</b></div>' +
+            '<div class="sx-kpi" style="padding:10px 12px"><small>Fees Paid</small><b style="font-size:1.15rem;color:var(--cyan)">' + paidCount + '/' + schStudents.length + '</b></div>' +
+          '</div>' +
+          '<div class="sx-grid2">' +
+            '<div class="sx-card" style="display:grid;gap:8px"><h3 style="margin:0 0 4px">Student Attendance &amp; Fees</h3>' +
+              schStudents.map(function (s) {
+                return '<div style="padding:9px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:.78rem">' +
+                  '<div><b>' + esc(s.name) + '</b><div style="color:var(--titanium);font-size:.72rem">' + esc(s.cls) + ' · ' + pkr(s.amt) + '</div></div>' +
+                  '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
+                    '<button class="sx-tag ' + (s.att === 'Present' ? 'ok' : 'bad') + '" style="cursor:pointer" data-ws-att="' + s.id + '">' + s.att + '</button>' +
+                    '<button class="sx-btn sx-btn-sm ' + (s.fee === 'Paid' ? 'sx-btn-ghost' : 'sx-btn-wa') + '" data-ws-fee="' + s.id + '">' + (s.fee === 'Paid' ? '✅ Paid' : '📲 Pay + Alert') + '</button>' +
+                  '</div></div>';
+              }).join('') +
+            '</div>' +
+            '<form id="ws-sch-add" class="sx-card" style="display:grid;gap:9px;align-content:start"><h3 style="margin:0">Quick Admission</h3>' +
+              '<input class="sx-input" name="name" required placeholder="Student Full Name">' +
+              '<input class="sx-input" name="cls" required placeholder="Class (e.g. Grade 7)" value="Grade 7">' +
+              '<input class="sx-input" name="amt" type="number" value="12000" required placeholder="Monthly Fee PKR">' +
+              '<button class="sx-btn sx-btn-primary sx-btn-sm" type="submit">+ Admit &amp; Generate Voucher</button>' +
+            '</form>' +
+          '</div></div>';
+      }
       if (active === 'corporate') {
         return '<div style="display:grid;gap:16px">' +
           '<div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);padding-bottom:10px"><b>APEX GLOBAL HOLDINGS</b><div style="display:flex;gap:12px;font-size:.78rem;color:var(--titanium)"><span>About</span><span>Services</span><span>Projects</span><span>Contact</span></div></div>' +
@@ -115,8 +150,8 @@
           '<div class="sx-tabs">' + sites.map(function (s) {
             return '<button class="sx-tab ' + (active === s[0] ? 'active' : '') + '" data-site="' + s[0] + '">' + s[1] + '</button>';
           }).join('') + '</div>' +
-          '<div class="sx-viewport-frame" style="width:' + viewport + ';max-width:100%">' +
-            '<div class="sx-viewport-bar"><div class="sx-dots"><i style="background:#EF4444"></i><i style="background:#F59E0B"></i><i style="background:#10B981"></i></div><span>https://preview.softnexasolution.com/' + active + '</span><span>LIVE INTERACTIVE</span></div>' +
+          '<div class="sx-viewport-frame" data-vp-mode="' + (viewport === '390px' ? 'mobile' : (viewport === '768px' ? 'tablet' : 'desktop')) + '" style="width:' + viewport + ';max-width:100%">' +
+            '<div class="sx-viewport-bar"><div class="sx-dots"><i style="background:#EF4444"></i><i style="background:#F59E0B"></i><i style="background:#10B981"></i></div><span class="sx-viewport-url">https://preview.softnexasolution.com/' + active + '</span><span class="sx-vp-live">LIVE INTERACTIVE</span></div>' +
             '<div class="sx-viewport-body" id="sx-site-body">' + renderSiteBody() + '</div>' +
           '</div>' +
         '</div>';
@@ -134,6 +169,28 @@
       });
       var ro = document.getElementById('r-order');
       if (ro) ro.addEventListener('click', function () { restCart = []; SXDemo.toast('🍽️ Order sent to Live Kitchen Display (Demo)!'); render(); });
+      root.querySelectorAll('[data-ws-att]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          var id = Number(b.getAttribute('data-ws-att'));
+          schStudents.forEach(function (s) { if (s.id === id) s.att = s.att === 'Present' ? 'Absent' : 'Present'; });
+          render();
+        });
+      });
+      root.querySelectorAll('[data-ws-fee]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          var id = Number(b.getAttribute('data-ws-fee'));
+          schStudents.forEach(function (s) { if (s.id === id && s.fee !== 'Paid') { s.fee = 'Paid'; SXDemo.toast('📲 Fee marked Paid + WhatsApp receipt alert simulated for ' + s.name); } });
+          render();
+        });
+      });
+      var wsa = document.getElementById('ws-sch-add');
+      if (wsa) wsa.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var fd = new FormData(wsa);
+        schStudents.unshift({ id: Date.now(), name: fd.get('name'), cls: fd.get('cls'), att: 'Present', fee: 'Pending', amt: Number(fd.get('amt') || 12000) });
+        SXDemo.toast('🎓 Student admitted & fee voucher generated!');
+        render();
+      });
     }
     render();
   }
