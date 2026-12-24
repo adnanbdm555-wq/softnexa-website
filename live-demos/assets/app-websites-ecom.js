@@ -300,11 +300,12 @@
   function initEcommerce() {
     var root = document.getElementById('sx-root');
     var SEED = {
+      storeName: 'SoftNexa Luxury Store',
       products: [
-        { id: 1, name: 'Titanium Smart Watch Pro', cat: 'Electronics', price: 14500, stock: 18, varOpt: 'Obsidian Black / 44mm' },
-        { id: 2, name: 'Heritage Leather Weekender', cat: 'Fashion', price: 11900, stock: 9, varOpt: 'Espresso Brown' },
-        { id: 3, name: 'Noise-Cancel ANC Earbuds', cat: 'Electronics', price: 8900, stock: 26, varOpt: 'Arctic White' },
-        { id: 4, name: 'Artisan Oud Signature 100ml', cat: 'Fragrance', price: 6800, stock: 14, varOpt: 'Eau de Parfum' }
+        { id: 1, name: 'Titanium Smart Watch Pro', cat: 'Electronics', price: 14500, stock: 18, varOpt: 'Obsidian Black · 44mm', rate: '4.9', img: '/assets/services/mobile-apps.jpg' },
+        { id: 2, name: 'Heritage Leather Weekender', cat: 'Fashion', price: 11900, stock: 9, varOpt: 'Espresso Brown · Full-Grain', rate: '4.8', img: '/assets/industries/consumer-brands.jpg' },
+        { id: 3, name: 'Noise-Cancel ANC Earbuds', cat: 'Electronics', price: 8900, stock: 26, varOpt: 'Arctic White · 36h Battery', rate: '4.9', img: '/assets/services/ai-automation.jpg' },
+        { id: 4, name: 'Artisan Oud Signature 100ml', cat: 'Fragrance', price: 6800, stock: 14, varOpt: 'Eau de Parfum · Gift Box', rate: '5.0', img: '/assets/services/ecommerce.jpg' }
       ],
       orders: [
         { id: 'ORD-9041', customer: 'Bilal Tariq', total: 14750, method: 'COD', courier: 'PostEx', status: 'Shipped' },
@@ -343,6 +344,11 @@
           return (cat === 'All' || p.cat === cat) && (!q || p.name.toLowerCase().indexOf(q.toLowerCase()) > -1);
         });
         root.innerHTML = '<div class="sx-panel">' + topBar +
+          '<div class="sx-demo-banner" style="background-image:url(\'/assets/services/ecommerce.jpg\')">' +
+            '<span class="sx-tag ok">⚡ SUB-2S BRANDED D2C STORE · ZERO SHOPIFY FEES</span>' +
+            '<h2>' + esc(st.storeName || 'SoftNexa Luxury Store') + '</h2>' +
+            '<p>Try coupons <code>SOFT10</code> or <code>VIP20</code>, select PostEx/TCS/Trax COD, and watch your order appear live in the Admin Dashboard.</p>' +
+          '</div>' +
           '<div class="sx-row" style="justify-content:space-between;margin-bottom:14px">' +
             '<div class="sx-tabs" style="margin:0">' + ['All', 'Electronics', 'Fashion', 'Fragrance'].map(function (c) {
               return '<button class="sx-tab ' + (cat === c ? 'active' : '') + '" data-ecat="' + c + '">' + c + '</button>';
@@ -353,10 +359,12 @@
             '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px">' +
               filtered.map(function (p) {
                 var wished = st.wishlist.indexOf(p.id) > -1;
-                return '<div class="sx-card" style="display:flex;flex-direction:column;gap:8px">' +
-                  '<div style="display:flex;justify-content:space-between"><span class="sx-tag">' + esc(p.cat) + '</span><button style="background:none;border:0;cursor:pointer;font-size:1rem" data-ewish="' + p.id + '">' + (wished ? '❤️' : '🤍') + '</button></div>' +
+                var img = p.img || '/assets/services/ecommerce.jpg';
+                return '<div class="sx-card" style="display:flex;flex-direction:column;gap:8px;padding:12px">' +
+                  '<img class="sx-prod-thumb" src="' + img + '" alt="' + esc(p.name) + '" loading="lazy">' +
+                  '<div style="display:flex;justify-content:space-between;align-items:center"><span class="sx-tag">' + esc(p.cat) + ' · ⭐ ' + (p.rate || '4.9') + '</span><button style="background:none;border:0;cursor:pointer;font-size:1rem" data-ewish="' + p.id + '">' + (wished ? '❤️' : '🤍') + '</button></div>' +
                   '<b>' + esc(p.name) + '</b><small style="color:var(--titanium)">' + esc(p.varOpt) + ' · Stock: ' + p.stock + '</small>' +
-                  '<div style="color:var(--cyan);font-weight:800">' + pkr(p.price) + '</div>' +
+                  '<div style="color:var(--cyan);font-weight:800;font-size:.96rem">' + pkr(p.price) + '</div>' +
                   '<button class="sx-btn sx-btn-primary sx-btn-sm" data-eadd="' + p.id + '" ' + (p.stock < 1 ? 'disabled' : '') + '>+ Add to Cart</button>' +
                 '</div>';
               }).join('') +

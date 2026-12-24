@@ -130,7 +130,11 @@
     var exp = state.txns.filter(function (t) { return t.type === 'Expense'; }).reduce(function (a, b) { return a + Number(b.amount); }, 0);
     var lowStock = state.products.filter(function (p) { return p.stock <= 5; }).length;
     el.innerHTML =
-      '<div class="sx-panel-head"><div><h2>Executive ERP Dashboard</h2><small>Live metrics synced across CRM, HR, Finance, Inventory, POS, School &amp; Law modules</small></div><span class="sx-tag ok">● Real-Time Sandbox</span></div>' +
+      '<div class="sx-demo-banner" style="background-image:url(\'/assets/services/custom-software.jpg\')">' +
+        '<span class="sx-tag ok">● LIVE SAAS ERP SANDBOX · 0 PER-USER SEAT FEES</span>' +
+        '<h2>' + esc(state.company) + ' — Command Center</h2>' +
+        '<p>Every lead, invoice, HR payroll, school fee, or inventory adjustment updates this dashboard in real time.</p>' +
+      '</div>' +
       '<div class="sx-kpi-grid">' +
         '<div class="sx-kpi"><small>Total Revenue</small><b>' + fmt(rev) + '</b><span>▲ Live Ledger</span></div>' +
         '<div class="sx-kpi"><small>Total Expenses</small><b>' + fmt(exp) + '</b><span style="color:var(--amber)">Net: ' + fmt(rev - exp) + '</span></div>' +

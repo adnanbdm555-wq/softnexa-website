@@ -192,6 +192,20 @@ button,input,select,textarea{font-family:inherit}
 .sx-viewport-frame[data-vp-mode="mobile"] .ms-hero{padding:18px 14px}
 .sx-viewport-frame[data-vp-mode="mobile"] .ms-body{padding:12px}
 
+/* Real-World Branded Demo Banners, Product Thumbnails & Native Phone Chrome */
+.sx-demo-banner{position:relative;border-radius:16px;padding:22px 20px;margin-bottom:16px;background-size:cover;background-position:center;overflow:hidden;border:1px solid rgba(0,229,255,.28)}
+.sx-demo-banner::before{content:'';position:absolute;inset:0;background:linear-gradient(115deg,rgba(5,7,11,.92) 0%,rgba(11,17,27,.72) 55%,rgba(8,123,255,.32) 100%)}
+.sx-demo-banner > *{position:relative;z-index:2}
+.sx-demo-banner h2{margin:6px 0 4px;font-family:var(--disp);font-size:clamp(1.25rem,2.4vw,1.72rem);line-height:1.15}
+.sx-demo-banner p{margin:0;font-size:.84rem;color:var(--titanium);max-width:620px}
+.sx-prod-thumb{width:100%;height:118px;border-radius:10px;object-fit:cover;display:block;border:1px solid var(--line);background:#070B14}
+.sx-phone-status{display:flex;justify-content:space-between;align-items:center;font-size:.68rem;font-weight:700;color:var(--titanium);padding:0 4px 6px;border-bottom:1px solid rgba(255,255,255,.07)}
+.sx-phone-hero{height:92px;border-radius:12px;background-size:cover;background-position:center;position:relative;overflow:hidden;display:flex;align-items:flex-end;padding:10px;flex-shrink:0}
+.sx-phone-hero::before{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(5,7,11,.15),rgba(5,7,11,.88))}
+.sx-phone-hero > *{position:relative;z-index:2}
+.sx-phone-tabs{margin-top:auto;padding-top:8px;border-top:1px solid rgba(255,255,255,.08);display:grid;grid-template-columns:repeat(4,1fr);gap:4px;text-align:center;font-size:.62rem;color:var(--titanium)}
+.sx-phone-tabs span.on{color:var(--cyan);font-weight:700}
+
 /* 3D Smartphone Simulator (Mobile Apps Demo) */
 .sx-phone-stage{display:grid;grid-template-columns:280px 1fr;gap:22px;align-items:start}
 .sx-phone-wrap{display:flex;flex-direction:column;align-items:center;perspective:1200px}

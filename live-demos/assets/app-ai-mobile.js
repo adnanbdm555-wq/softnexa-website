@@ -32,7 +32,11 @@
     function renderMod(el) {
       if (active === 'support') {
         el.innerHTML =
-          '<div class="sx-panel-head"><div><h2>AI Customer Support Agent</h2><small>Connected to SoftNexa backend AI (with labeled scenario fallback)</small></div><span class="sx-tag ok">● Live Backend + Sim</span></div>' +
+          '<div class="sx-demo-banner" style="background-image:url(\'/assets/services/ai-automation.jpg\')">' +
+            '<span class="sx-tag ok">● LIVE GEMINI AI CORE · 2s RESPONSE ENGINE</span>' +
+            '<h2>AI Customer Support &amp; Sales Consultant</h2>' +
+            '<p>Ask real questions in English or Roman Urdu — connected to SoftNexa\'s live AI backend with labeled fallback.</p>' +
+          '</div>' +
           '<div class="sx-tabs">' +
             ['How fast do you deliver an ERP?', 'Does the WhatsApp bot understand Urdu?', 'Do I own 100% source code?'].map(function (q) {
               return '<button class="sx-tab" data-aiq="' + esc(q) + '">' + esc(q) + '</button>';
@@ -281,30 +285,41 @@
     var rideStatus = 'Ready to Book';
 
     function appScreen() {
+      var heroMap = {
+        shop: ['/assets/services/ecommerce.jpg', 'SoftNexa Luxury Shop', 'Flash Sale · Free Express Delivery'],
+        food: ['/assets/industries/restaurants-and-f-and-b.jpg', 'BiteNow Direct', '0% Commission · Live Kitchen'],
+        ride: ['/assets/industries/logistics-and-transport.jpg', 'SwiftRide AC', 'Verified Drivers · Live GPS'],
+        edu: ['/assets/industries/education.jpg', 'SmartCampus App', 'Attendance · Fee Alerts · Results'],
+        biz: ['/assets/services/data-dashboards.jpg', 'CEO Mobile ERP', 'Live Sales & Instant Approvals'],
+        health: ['/assets/industries/healthcare.jpg', 'MediFlow Clinic', '1-Tap Appointments · EHR'],
+        support: ['/assets/services/ai-automation.jpg', 'SoftNexa AI Desk', '24/7 Instant AI Resolution']
+      };
+      var hm = heroMap[active] || heroMap.shop;
+      var status = '<div class="sx-phone-status"><span>9:41</span><span>' + (os === 'iphone' ? '5G · 🔋 98%' : 'LTE · 🔋 96%') + '</span></div>';
+      var hero = '<div class="sx-phone-hero" style="background-image:url(\'' + hm[0] + '\')"><div><b style="font-size:.9rem;display:block;color:#fff">' + hm[1] + '</b><small style="font-size:.66rem;color:#93C5FD">' + hm[2] + '</small></div></div>';
+      var tabs = '<div class="sx-phone-tabs"><span class="on">🏠<br>Home</span><span>🔍<br>Explore</span><span>⚡<br>Live</span><span>👤<br>Profile</span></div>';
+      var body = '';
       if (active === 'shop') {
-        return '<div style="display:flex;justify-content:space-between;align-items:center"><b>SoftNexa Shop</b><span class="sx-tag ok">🛒 ' + cartCount + '</span></div>' +
-          '<div class="sx-card" style="padding:12px"><b>Titanium Smart Watch</b><div style="color:var(--cyan);font-weight:700">PKR 14,500</div><button class="sx-btn sx-btn-primary sx-btn-sm" style="margin-top:8px;width:100%" id="m-add">+ Add to Cart</button></div>' +
-          '<div class="sx-card" style="padding:12px"><b>ANC Wireless Earbuds</b><div style="color:var(--cyan);font-weight:700">PKR 8,900</div><button class="sx-btn sx-btn-ghost sx-btn-sm" style="margin-top:8px;width:100%" onclick="SXDemo.toast(\'Checkout simulated in Flutter App!\')">1-Tap Express Checkout</button></div>';
+        body = '<div style="display:flex;justify-content:space-between;align-items:center"><b>Featured Deals</b><span class="sx-tag ok">🛒 ' + cartCount + '</span></div>' +
+          '<div class="sx-card" style="padding:11px"><b>Titanium Smart Watch Pro</b><div style="color:var(--cyan);font-weight:700;font-size:.84rem">PKR 14,500 · ⭐ 4.9</div><button class="sx-btn sx-btn-primary sx-btn-sm" style="margin-top:7px;width:100%" id="m-add">+ Add to Cart</button></div>' +
+          '<div class="sx-card" style="padding:11px"><b>ANC Wireless Earbuds</b><div style="color:var(--cyan);font-weight:700;font-size:.84rem">PKR 8,900 · ⭐ 4.8</div><button class="sx-btn sx-btn-wa sx-btn-sm" style="margin-top:7px;width:100%" onclick="SXDemo.toast(\'Checkout simulated in Flutter App!\')">1-Tap Express Checkout</button></div>';
+      } else if (active === 'food') {
+        body = '<div class="sx-card" style="padding:11px"><b>Smoky Chicken Karahi</b><small style="color:var(--titanium);display:block">25 mins · ⭐ 4.9 · 0% Commission</small><button class="sx-btn sx-btn-wa sx-btn-sm" style="margin-top:8px;width:100%" onclick="SXDemo.toast(\'🍽️ Order sent to Kitchen + Live Rider Tracking!\')">Order Now · PKR 2,450</button></div>' +
+          '<div class="sx-card" style="padding:11px"><b>Live Rider ETA</b><div style="color:var(--mint);font-weight:700;font-size:.82rem">🛵 12 mins away (DHA Phase 6)</div></div>';
+      } else if (active === 'ride') {
+        body = '<div class="sx-card" style="padding:11px"><small style="color:var(--titanium)">Pickup: Clifton Block 4 → Drop: Shahrah-e-Faisal</small><div style="color:var(--cyan);font-weight:800;margin:8px 0">AC Car · PKR 680 · 4 mins</div><div class="sx-tag ok" style="margin-bottom:8px">' + rideStatus + '</div><button class="sx-btn sx-btn-primary sx-btn-sm" style="width:100%" id="m-ride">Book AC Ride Now</button></div>';
+      } else if (active === 'edu') {
+        body = '<div class="sx-card" style="padding:11px"><b>Attendance: 96%</b><div style="color:var(--mint);font-size:.78rem">Fee Voucher: Paid ✅</div></div>' +
+          '<div class="sx-card" style="padding:11px"><b>Next Live Class</b><div style="font-size:.8rem;color:var(--titanium)">AI &amp; Python Lab · 11:30 AM</div><button class="sx-btn sx-btn-cyan sx-btn-sm" style="margin-top:8px;width:100%" onclick="SXDemo.toast(\'Joined virtual classroom (Demo)!\')">Join Class</button></div>';
+      } else if (active === 'biz') {
+        body = '<div class="sx-kpi" style="padding:10px"><small>Today Revenue</small><b style="font-size:1.15rem;color:var(--mint)">PKR 342,500</b></div>' +
+          '<div class="sx-card" style="padding:11px"><b>Pending Approvals (2)</b><button class="sx-btn sx-btn-primary sx-btn-sm" style="margin-top:8px;width:100%" onclick="SXDemo.toast(\'✅ Purchase Order #PO-882 approved!\')">Approve PO #882</button></div>';
+      } else if (active === 'health') {
+        body = '<div class="sx-card" style="padding:11px"><b>Dr. Sana Malik (Dental)</b><small style="color:var(--titanium);display:block">Next Slot: Today 4:30 PM · ⭐ 4.9</small><button class="sx-btn sx-btn-primary sx-btn-sm" style="margin-top:8px;width:100%" onclick="SXDemo.toast(\'🩺 Appointment booked + WhatsApp reminder set!\')">Book Appointment</button></div>';
+      } else {
+        body = '<div class="sx-card" style="padding:11px"><b>Ticket #TK-2094</b><div style="font-size:.78rem;color:var(--mint)">AI Resolved in 8 seconds ✅</div><button class="sx-btn sx-btn-ghost sx-btn-sm" style="margin-top:8px;width:100%" onclick="SXDemo.toast(\'Live agent chat opened!\')">Start New Ticket</button></div>';
       }
-      if (active === 'food') {
-        return '<b>🍔 BiteNow Direct Delivery</b><div class="sx-card" style="padding:12px"><b>Smoky Chicken Karahi</b><small style="color:var(--titanium);display:block">25 mins · 0% Commission</small><button class="sx-btn sx-btn-wa sx-btn-sm" style="margin-top:8px;width:100%" onclick="SXDemo.toast(\'🍽️ Order sent to Kitchen + Live Rider Tracking!\')">Order Now · PKR 2,450</button></div>' +
-          '<div class="sx-card" style="padding:12px"><b>Live Rider ETA</b><div style="color:var(--mint);font-weight:700">🛵 12 mins away (DHA Phase 6)</div></div>';
-      }
-      if (active === 'ride') {
-        return '<b>🚗 SwiftRide Booking</b><div class="sx-card" style="padding:12px"><small style="color:var(--titanium)">Pickup: Clifton Block 4 → Drop: Shahrah-e-Faisal</small><div style="color:var(--cyan);font-weight:800;margin:8px 0">AC Car · PKR 680 · 4 mins</div><div class="sx-tag ok" style="margin-bottom:8px">' + rideStatus + '</div><button class="sx-btn sx-btn-primary sx-btn-sm" style="width:100%" id="m-ride">Book AC Ride Now</button></div>';
-      }
-      if (active === 'edu') {
-        return '<b>🎓 SmartCampus Student App</b><div class="sx-card" style="padding:12px"><b>Attendance: 96%</b><div style="color:var(--mint);font-size:.78rem">Fee Voucher: Paid ✅</div></div>' +
-          '<div class="sx-card" style="padding:12px"><b>Next Live Class</b><div style="font-size:.8rem;color:var(--titanium)">AI &amp; Python Lab · 11:30 AM</div><button class="sx-btn sx-btn-cyan sx-btn-sm" style="margin-top:8px;width:100%" onclick="SXDemo.toast(\'Joined virtual classroom (Demo)!\')">Join Class</button></div>';
-      }
-      if (active === 'biz') {
-        return '<b>📊 CEO Mobile ERP</b><div class="sx-kpi" style="padding:10px"><small>Today Sales</small><b style="font-size:1.15rem">PKR 342,500</b></div>' +
-          '<div class="sx-card" style="padding:12px"><b>Pending Approvals (2)</b><button class="sx-btn sx-btn-primary sx-btn-sm" style="margin-top:8px;width:100%" onclick="SXDemo.toast(\'✅ Purchase Order #PO-882 approved!\')">Approve PO #882</button></div>';
-      }
-      if (active === 'health') {
-        return '<b>🩺 MediFlow Patient App</b><div class="sx-card" style="padding:12px"><b>Dr. Sana Malik (Dental)</b><small style="color:var(--titanium);display:block">Next Slot: Today 4:30 PM</small><button class="sx-btn sx-btn-primary sx-btn-sm" style="margin-top:8px;width:100%" onclick="SXDemo.toast(\'🩺 Appointment booked + WhatsApp reminder set!\')">Book Appointment</button></div>';
-      }
-      return '<b>💬 Instant Support Desk</b><div class="sx-card" style="padding:12px"><b>Ticket #TK-2094</b><div style="font-size:.78rem;color:var(--mint)">AI Resolved in 8 seconds ✅</div><button class="sx-btn sx-btn-ghost sx-btn-sm" style="margin-top:8px;width:100%" onclick="SXDemo.toast(\'Live agent chat opened!\')">Start New Ticket</button></div>';
+      return status + hero + body + tabs;
     }
 
     function render() {

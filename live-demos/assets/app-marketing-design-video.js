@@ -32,7 +32,11 @@
     function renderMod(el) {
       if (active === 'seo') {
         el.innerHTML =
-          '<div class="sx-panel-head"><div><h2>SEO Audit Simulator</h2><small>Clearly labeled sample SEO audit preview (does not crawl external sites live)</small></div><span class="sx-tag warn">Sample Audit Simulation</span></div>' +
+          '<div class="sx-demo-banner" style="background-image:url(\'/assets/services/data-dashboards.jpg\')">' +
+            '<span class="sx-tag warn">SAMPLE SEO + AEO AUDIT SIMULATION</span>' +
+            '<h2>Growth &amp; AI Search Command Center</h2>' +
+            '<p>Preview SEO scores, Google &amp; Meta Ads calculators, Social Calendars, and real ROI projections.</p>' +
+          '</div>' +
           '<form id="seo-f" class="sx-row" style="margin-bottom:14px"><input class="sx-input" style="flex:1" id="seo-u" value="https://yourbusiness.com" required><button class="sx-btn sx-btn-primary" type="submit">Run Sample SEO Audit</button></form>' +
           '<div id="seo-out" class="sx-grid2">' +
             '<div class="sx-card"><h3>Simulated SEO Score: <span style="color:var(--mint)">86 / 100</span></h3><p style="font-size:.82rem;color:var(--titanium)">✅ HTTPS &amp; Mobile Responsive<br>✅ Clean URLs &amp; Sitemap XML<br>⚠️ Missing FAQPage JSON-LD Schema (AEO)<br>⚠️ Images need WebP compression</p></div>' +
@@ -251,7 +255,12 @@
       var list = videos.filter(function (v) { return cat === 'All' || v.cat === cat; });
       root.innerHTML =
         '<div class="sx-panel">' +
-          '<div class="sx-panel-head"><div><h2>Video Production Showcase &amp; Project Configurator</h2><small>100% real SoftNexa production MP4s — filter by category, play with sound &amp; configure your video brief</small></div>' +
+          '<div class="sx-demo-banner" style="background-image:url(\'/assets/industries/agencies-and-media.jpg\')">' +
+            '<span class="sx-tag ok">100% REAL SOFTNEXA VIDEO PRODUCTIONS</span>' +
+            '<h2>Cinematic Commercials, AI Video Ads &amp; Motion Graphics</h2>' +
+            '<p>Watch real client-ready voiceover commercials &amp; configure your custom video production brief below.</p>' +
+          '</div>' +
+          '<div class="sx-panel-head"><div><h2>Video Gallery &amp; Configurator</h2><small>Filter by category, play with full sound, or build your custom brief</small></div>' +
             '<button class="sx-btn sx-btn-cyan sx-btn-sm" onclick="SXDemo.openInquiry(\'Video Production & AI Ads\')">🎬 Produce My Video</button></div>' +
           '<div class="sx-tabs">' + ['All', 'AI Video Ads', 'Product Commercials', 'Corporate Videos', 'Motion Graphics', 'Explainer Videos'].map(function (c) {
             return '<button class="sx-tab ' + (cat === c ? 'active' : '') + '" data-vc="' + c + '">' + c + '</button>';
