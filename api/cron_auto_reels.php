@@ -34,10 +34,14 @@ function init_reels_queue_table() {
             INDEX (status), INDEX (created_at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 
-        // Auto-migrate existing tables to add li_post_id column if missing
+        // Auto-migrate existing tables to add li_post_id and li_page_post_id columns if missing
         $colChk = db()->query("SHOW COLUMNS FROM social_reels_queue LIKE 'li_post_id'");
         if (!$colChk || $colChk->rowCount() === 0) {
             db()->exec("ALTER TABLE social_reels_queue ADD COLUMN li_post_id VARCHAR(160) DEFAULT '' AFTER ig_media_id");
+        }
+        $colChkPg = db()->query("SHOW COLUMNS FROM social_reels_queue LIKE 'li_page_post_id'");
+        if (!$colChkPg || $colChkPg->rowCount() === 0) {
+            db()->exec("ALTER TABLE social_reels_queue ADD COLUMN li_page_post_id VARCHAR(160) DEFAULT '' AFTER li_post_id");
         }
 
         // One-time idempotent queue seed for the 6 Work / Service Voiceover Videos (with exact PDF captions)
@@ -407,6 +411,12 @@ function find_local_reel_file($videoUrl) {
         $urlPath = (string)(parse_url($videoUrl, PHP_URL_PATH) ?? '');
         if ($urlPath !== '' && strpos($urlPath, '/uploads/reels/') !== false) {
             $localName = basename($urlPath);
+        } elseif ($urlPath !== '' && strpos($urlPath, '/assets/') === 0 && strpos($urlPath, '..') === false) {
+            $assetFile = realpath(__DIR__ . '/..' . $urlPath);
+            $assetsRoot = realpath(__DIR__ . '/../assets');
+            if ($assetFile && $assetsRoot && strpos($assetFile, $assetsRoot) === 0 && is_file($assetFile) && is_readable($assetFile) && filesize($assetFile) > 1024) {
+                return $assetFile;
+            }
         }
     }
     if ($localName !== '') {
@@ -896,8 +906,12 @@ function publish_next_auto_reel($forceManual = false, $specificReelId = 0) {
     // 6. Save final status in database (force fresh MySQL connection!)
     $succeeded = ($fbVideoId !== '' || $igMediaId !== '' || $liPostId !== '');
     $errText   = implode(' | ', $errors);
-    db(true)->prepare("UPDATE social_reels_queue SET status = ?, fb_video_id = ?, ig_media_id = ?, li_post_id = ?, last_error = ? WHERE id = ?")
-        ->execute([$succeeded ? 'posted' : 'failed', $fbVideoId, $igMediaId, $liPostId, $errText, $reel['id']]);
+    $liTargetCfgNow = trim((string)setting('li_author_urn', ''));
+    $liPagePostIdNow = ($liPostId !== '' && $liTargetCfgNow !== '' && (preg_match('/^\d+$/', $liTargetCfgNow) || stripos($liTargetCfgNow, 'organization:') !== false))
+        ? $liPostId
+        : (string)($reel['li_page_post_id'] ?? '');
+    db(true)->prepare("UPDATE social_reels_queue SET status = ?, fb_video_id = ?, ig_media_id = ?, li_post_id = ?, li_page_post_id = ?, last_error = ? WHERE id = ?")
+        ->execute([$succeeded ? 'posted' : 'failed', $fbVideoId, $igMediaId, $liPostId, $liPagePostIdNow, $errText, $reel['id']]);
 
     if ($succeeded) {
         set_setting('auto_reels_last_run', date('Y-m-d H:i:s'));
@@ -956,6 +970,13 @@ function publish_reel_linkedin_only($reelId) {
             return $seg !== '' && stripos($seg, 'LI ') !== 0 && stripos($seg, 'LinkedIn') !== 0;
         });
         $cleanErr = implode(' | ', $oldErrs);
+        $targetCfg = trim((string)setting('li_author_urn', ''));
+        $isCompanyPage = ($targetCfg !== '' && (preg_match('/^\d+$/', $targetCfg) || stripos($targetCfg, 'organization:') !== false));
+        if ($isCompanyPage) {
+            db(true)->prepare("UPDATE social_reels_queue SET status = 'posted', li_post_id = ?, li_page_post_id = ?, last_error = ?, posted_at = COALESCE(posted_at, NOW()) WHERE id = ?")
+                ->execute([$liPostId, $liPostId, $cleanErr, $reelId]);
+            return ['ok' => true, 'post_id' => $liPostId, 'message' => "🏢 LinkedIn Company Page Video Published! ({$reel['title']}) ID: {$liPostId}"];
+        }
         db(true)->prepare("UPDATE social_reels_queue SET status = 'posted', li_post_id = ?, last_error = ?, posted_at = COALESCE(posted_at, NOW()) WHERE id = ?")
             ->execute([$liPostId, $cleanErr, $reelId]);
         return ['ok' => true, 'post_id' => $liPostId, 'message' => "💼 LinkedIn Video Published! ID: {$liPostId}"];
@@ -964,6 +985,23 @@ function publish_reel_linkedin_only($reelId) {
     $err = (string)($liRes['error'] ?? 'LinkedIn video publish failed');
     db(true)->prepare("UPDATE social_reels_queue SET last_error = ? WHERE id = ?")->execute([$err, $reelId]);
     return ['ok' => false, 'message' => '⚠️ LinkedIn Retry Failed: ' . $err];
+}
+
+/**
+ * Publishes the oldest already-posted video (FB/IG done) to LinkedIn Company Page ONLY (no FB/IG duplicate)
+ */
+function publish_next_linkedin_page_backfill() {
+    init_reels_queue_table();
+    $targetCfg = trim((string)setting('li_author_urn', ''));
+    $isCompanyPage = ($targetCfg !== '' && (preg_match('/^\d+$/', $targetCfg) || stripos($targetCfg, 'organization:') !== false));
+    if (!$isCompanyPage) {
+        return ['ok' => false, 'message' => '⚠️ Pehle Key & Social Settings mein SoftNexa LinkedIn Company Page ID save karein.'];
+    }
+    $row = db()->query("SELECT id, title FROM social_reels_queue WHERE status = 'posted' AND (li_page_post_id IS NULL OR li_page_post_id = '') ORDER BY id ASC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
+    if (!$row) {
+        return ['ok' => true, 'done' => true, 'message' => '✅ Saari purani videos SoftNexa LinkedIn Company Page par post ho chuki hain!'];
+    }
+    return publish_reel_linkedin_only((int)$row['id']);
 }
 
 /**
@@ -1274,8 +1312,18 @@ if (!defined('SOFTNEXA_REELS_INCLUDED')) {
     }
 
     $cronRes = publish_next_auto_reel($force);
+    // Also auto-backfill 1 older video to LinkedIn Company Page ONLY (zero FB/IG duplicate) when Company Page ID is set
+    $liBackfillRes = null;
+    $liTargetCfg = trim((string)setting('li_author_urn', ''));
+    if (setting('auto_li_page_backfill', '1') === '1' && $liTargetCfg !== '' && (preg_match('/^\d+$/', $liTargetCfg) || stripos($liTargetCfg, 'organization:') !== false)) {
+        $liBackfillRes = publish_next_linkedin_page_backfill();
+    }
     try {
-        set_setting('auto_reels_last_cron_result', ($cronRes['ok'] ? 'OK: ' : 'NOTE: ') . ($cronRes['message'] ?? ''));
+        $noteStr = ($cronRes['ok'] ? 'OK: ' : 'NOTE: ') . ($cronRes['message'] ?? '');
+        if ($liBackfillRes && empty($liBackfillRes['done'])) {
+            $noteStr .= ' | LI Page Backfill: ' . ($liBackfillRes['message'] ?? '');
+        }
+        set_setting('auto_reels_last_cron_result', $noteStr);
     } catch (Exception $e) {}
     if (!$isAsync) {
         echo json_encode($cronRes, JSON_UNESCAPED_UNICODE) . "\n";

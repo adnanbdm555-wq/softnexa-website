@@ -1042,6 +1042,13 @@ RULES:
         } else {
             $runError = $liOnlyRes['message'];
         }
+    } elseif ($action === 'run_li_page_backfill_now') {
+        $bfRes = publish_next_linkedin_page_backfill();
+        if (!empty($bfRes['ok'])) {
+            $runNotice = $bfRes['message'];
+        } else {
+            $runError = $bfRes['message'];
+        }
     } elseif ($action === 'publish_ig_only') {
         $rid = (int)($_POST['reel_id'] ?? 0);
         $igOnlyRes = publish_reel_ig_only($rid);
@@ -1738,6 +1745,22 @@ try {
         <input type="hidden" name="action" value="run_auto_reel_now">
         <button type="submit" class="btn sm" style="background:linear-gradient(135deg,#1877F2,#E1306C,#0A66C2);color:#fff;border:0;padding:7px 14px;font-weight:700">🚀 Publish Next Video Now (FB + IG + LI)</button>
       </form>
+      <?php
+        $liIsCompanyPage = ($liAccessToken !== '' && $liAuthorUrn !== '' && (preg_match('/^\d+$/', $liAuthorUrn) || stripos($liAuthorUrn, 'organization:') !== false));
+        $liPageBackfillLeft = 0;
+        if ($liIsCompanyPage) {
+            foreach ($reelsQueue as $rqTmp) {
+                if (($rqTmp['status'] ?? '') === 'posted' && empty($rqTmp['li_page_post_id'])) $liPageBackfillLeft++;
+            }
+        }
+      ?>
+      <?php if ($liIsCompanyPage && $liPageBackfillLeft > 0): ?>
+      <form method="post" style="margin:0">
+        <input type="hidden" name="csrf" value="<?= e(csrf()) ?>">
+        <input type="hidden" name="action" value="run_li_page_backfill_now">
+        <button type="submit" class="btn sm" style="background:#0A66C2;color:#fff;border:0;padding:7px 12px;font-weight:700" title="Posts 1 oldest already-posted video to SoftNexa LinkedIn Company Page ONLY (no FB/IG duplicate)">🏢 Post Old Video → LI Page Only (<?= (int)$liPageBackfillLeft ?> left)</button>
+      </form>
+      <?php endif; ?>
     </div>
   </div>
 
@@ -1810,6 +1833,7 @@ try {
             <?php if (!empty($rq['fb_video_id'])): ?><div>📘 FB: <a href="https://www.facebook.com/<?= rawurlencode($rq['fb_video_id']) ?>" target="_blank" rel="noopener" style="color:#1877F2;text-decoration:underline"><code><?= e($rq['fb_video_id']) ?></code> ↗</a></div><?php endif; ?>
             <?php if (!empty($rq['ig_media_id'])): ?><div>📸 IG: <code><?= e($rq['ig_media_id']) ?></code></div><?php endif; ?>
             <?php if (!empty($rq['li_post_id'])): ?><div>💼 LI: <a href="https://www.linkedin.com/feed/update/<?= rawurlencode($rq['li_post_id']) ?>" target="_blank" rel="noopener" style="color:#0A66C2;text-decoration:underline"><code><?= e($rq['li_post_id']) ?></code> ↗</a></div><?php endif; ?>
+            <?php if (!empty($rq['li_page_post_id'])): ?><div>🏢 LI Page: <a href="https://www.linkedin.com/feed/update/<?= rawurlencode($rq['li_page_post_id']) ?>" target="_blank" rel="noopener" style="color:#059669;text-decoration:underline"><code><?= e($rq['li_page_post_id']) ?></code> ↗</a></div><?php endif; ?>
             <?php if (!empty($rq['last_error'])): ?><div style="color:#d97706"><?= e($rq['last_error']) ?></div><?php endif; ?>
           </td>
           <td style="padding:7px 6px;text-align:right;white-space:nowrap">
@@ -1829,12 +1853,12 @@ try {
                   <button type="submit" class="btn sm" style="padding:3px 8px;font-size:.72rem;background:#E1306C;color:#fff;border:0">📸 Post IG</button>
                 </form>
               <?php endif; ?>
-              <?php if (empty($rq['li_post_id']) && $liAccessToken !== ''): ?>
+              <?php if ((empty($rq['li_post_id']) || ($liIsCompanyPage && empty($rq['li_page_post_id']))) && $liAccessToken !== ''): ?>
                 <form method="post" style="display:inline">
                   <input type="hidden" name="csrf" value="<?= e(csrf()) ?>">
                   <input type="hidden" name="action" value="publish_li_only">
                   <input type="hidden" name="reel_id" value="<?= (int)$rq['id'] ?>">
-                  <button type="submit" class="btn sm" style="padding:3px 8px;font-size:.72rem;background:#0A66C2;color:#fff;border:0">💼 Post LI</button>
+                  <button type="submit" class="btn sm" style="padding:3px 8px;font-size:.72rem;background:#0A66C2;color:#fff;border:0"><?= $liIsCompanyPage ? '🏢 Post LI Page' : '💼 Post LI' ?></button>
                 </form>
               <?php endif; ?>
               <form method="post" style="display:inline">
