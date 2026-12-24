@@ -8,167 +8,268 @@
   var esc = function (s) { return SXDemo.esc(s); };
   var pkr = function (n) { return SXDemo.fmtPKR(n); };
 
-  /* ==================== 02. WEBSITES STUDIO ==================== */
+  /* ==================== 02. WEBSITES STUDIO (REAL BRANDED MINI-SITES) ==================== */
   function initWebsites() {
     var root = document.getElementById('sx-root');
     var sites = [
       ['schoolerp', '🏫 School ERP Portal'],
-      ['corporate', '🏛️ Corporate Website'],
+      ['restaurant', '🍽️ Restaurant Bistro'],
       ['realestate', '🏢 Real Estate Portal'],
-      ['education', '🎓 Education Portal'],
-      ['restaurant', '🍽️ Restaurant Ordering'],
-      ['booking', '📅 Salon/Clinic Booking'],
-      ['portfolio', '✨ Creative Portfolio'],
-      ['landing', '🚀 High-Converting Landing'],
-      ['webapp', '⚡ Business Web App']
+      ['booking', '💅 Salon & Clinic'],
+      ['corporate', '🏛️ Corporate Enterprise'],
+      ['education', '🎓 Academy & Courses'],
+      ['portfolio', '✨ Agency Portfolio'],
+      ['landing', '🚀 SaaS Landing'],
+      ['webapp', '⚡ Cloud Web App']
     ];
     var active = 'schoolerp';
     var viewport = '100%';
+    var isFull = false;
+    var customBrand = '';
     var reFilter = 'All';
+    var reDown = 25;
+    var restCat = 'All';
     var restCart = [];
+    var restOrderStep = '';
+    var bookSlot = '02:30 PM';
+    var bookConfirmed = '';
     var portFilter = 'All';
     var schStudents = [
-      { id: 1, name: 'Hamza Raza', cls: 'Grade 9', att: 'Present', fee: 'Paid', amt: 12500 },
-      { id: 2, name: 'Fatima Noor', cls: 'Grade 10', att: 'Present', fee: 'Pending', amt: 14000 },
-      { id: 3, name: 'Bilal Ahmed', cls: 'Grade 8', att: 'Absent', fee: 'Pending', amt: 11500 }
+      { id: 1, name: 'Hamza Raza', cls: 'Grade 9-A', att: 'Present', fee: 'Paid', amt: 12500 },
+      { id: 2, name: 'Fatima Noor', cls: 'Grade 10-B', att: 'Present', fee: 'Pending', amt: 14000 },
+      { id: 3, name: 'Bilal Ahmed', cls: 'Grade 8-A', att: 'Absent', fee: 'Pending', amt: 11500 }
     ];
+
+    function bName(def) { return customBrand.trim() !== '' ? customBrand.trim() : def; }
 
     function renderSiteBody() {
       if (active === 'schoolerp') {
+        var bn = bName('Beacon Smart Academy');
         var paidCount = schStudents.filter(function (s) { return s.fee === 'Paid'; }).length;
         var presCount = schStudents.filter(function (s) { return s.att === 'Present'; }).length;
-        return '<div style="display:grid;gap:12px">' +
-          '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:8px"><b>🏫 SOFTNEXA SMART SCHOOL ERP</b><span class="sx-tag ok">Parents WhatsApp Sync</span></div>' +
-          '<div class="sx-kpi-grid" style="margin:0">' +
-            '<div class="sx-kpi" style="padding:10px 12px"><small>Students</small><b style="font-size:1.15rem">' + schStudents.length + '</b></div>' +
-            '<div class="sx-kpi" style="padding:10px 12px"><small>Present Today</small><b style="font-size:1.15rem;color:var(--mint)">' + presCount + '/' + schStudents.length + '</b></div>' +
-            '<div class="sx-kpi" style="padding:10px 12px"><small>Fees Paid</small><b style="font-size:1.15rem;color:var(--cyan)">' + paidCount + '/' + schStudents.length + '</b></div>' +
+        var pct = Math.round((presCount / Math.max(1, schStudents.length)) * 100);
+        return '<div class="ms-site ms-light">' +
+          '<div class="ms-nav"><span class="ms-brand" style="color:#4338CA">🏫 ' + esc(bn) + '</span><div class="ms-links"><span>Dashboard</span><span>Admissions</span><span>Fee Challans</span><span>Parents App</span></div><span class="sx-tag ok" style="background:#DCFCE7;color:#15803D;border-color:#86EFAC">WhatsApp Sync ON</span></div>' +
+          '<div class="ms-hero" style="background-image:url(\'/assets/industries/education.jpg\')">' +
+            '<span class="sx-tag" style="background:rgba(79,70,229,.85);color:#fff;border:0">CAMPUS MANAGEMENT PORTAL · 2026</span>' +
+            '<h2>' + esc(bn) + ' — Zero Paperwork Campus ERP</h2>' +
+            '<p>Automated attendance, instant fee challans, parent WhatsApp alerts &amp; 1-click report cards.</p>' +
           '</div>' +
-          '<div class="sx-grid2">' +
-            '<div class="sx-card" style="display:grid;gap:8px"><h3 style="margin:0 0 4px">Student Attendance &amp; Fees</h3>' +
-              schStudents.map(function (s) {
-                return '<div style="padding:9px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:.78rem">' +
-                  '<div><b>' + esc(s.name) + '</b><div style="color:var(--titanium);font-size:.72rem">' + esc(s.cls) + ' · ' + pkr(s.amt) + '</div></div>' +
-                  '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
-                    '<button class="sx-tag ' + (s.att === 'Present' ? 'ok' : 'bad') + '" style="cursor:pointer" data-ws-att="' + s.id + '">' + s.att + '</button>' +
-                    '<button class="sx-btn sx-btn-sm ' + (s.fee === 'Paid' ? 'sx-btn-ghost' : 'sx-btn-wa') + '" data-ws-fee="' + s.id + '">' + (s.fee === 'Paid' ? '✅ Paid' : '📲 Pay + Alert') + '</button>' +
-                  '</div></div>';
+          '<div class="ms-body">' +
+            '<div class="sx-grid3">' +
+              '<div class="ms-card"><small class="ms-mut" style="font-weight:700;font-size:.7rem;text-transform:uppercase">Total Students</small><div style="font-family:var(--disp);font-size:1.4rem;font-weight:800;color:#4338CA">' + schStudents.length + '</div></div>' +
+              '<div class="ms-card"><small class="ms-mut" style="font-weight:700;font-size:.7rem;text-transform:uppercase">Today Attendance</small><div style="font-family:var(--disp);font-size:1.4rem;font-weight:800;color:#059669">' + pct + '%</div><div style="height:6px;border-radius:99px;background:#E2E8F0;margin-top:6px;overflow:hidden"><div style="height:100%;width:' + pct + '%;background:#10B981"></div></div></div>' +
+              '<div class="ms-card"><small class="ms-mut" style="font-weight:700;font-size:.7rem;text-transform:uppercase">Fees Collected</small><div style="font-family:var(--disp);font-size:1.4rem;font-weight:800;color:#0284C7">' + paidCount + ' / ' + schStudents.length + '</div></div>' +
+            '</div>' +
+            '<div class="sx-grid2">' +
+              '<div class="ms-card" style="display:grid;gap:8px"><b style="font-size:.92rem">Live Attendance &amp; Fee Challans</b>' +
+                schStudents.map(function (s) {
+                  return '<div style="padding:10px;border-radius:10px;background:#F8FAFC;border:1px solid #E2E8F0;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:.8rem">' +
+                    '<div><b>' + esc(s.name) + '</b><div class="ms-mut" style="font-size:.72rem">' + esc(s.cls) + ' · ' + pkr(s.amt) + '</div></div>' +
+                    '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
+                      '<button style="padding:4px 9px;border-radius:99px;border:0;font-size:.72rem;font-weight:700;cursor:pointer;background:' + (s.att === 'Present' ? '#DCFCE7;color:#15803D' : '#FFE4E6;color:#BE123C') + '" data-ws-att="' + s.id + '">' + s.att + '</button>' +
+                      '<button class="sx-btn sx-btn-sm ' + (s.fee === 'Paid' ? 'sx-btn-ghost' : 'sx-btn-wa') + '" style="' + (s.fee === 'Paid' ? 'background:#E2E8F0;color:#334155' : '') + '" data-ws-fee="' + s.id + '">' + (s.fee === 'Paid' ? '✅ Paid' : '📲 Pay + WA Alert') + '</button>' +
+                    '</div></div>';
+                }).join('') +
+              '</div>' +
+              '<form id="ws-sch-add" class="ms-card" style="display:grid;gap:9px;align-content:start"><b style="font-size:.92rem">Online Admission &amp; Voucher</b>' +
+                '<input class="ms-inp" name="name" required placeholder="Student Full Name">' +
+                '<input class="ms-inp" name="cls" required placeholder="Class (e.g. Grade 7-A)" value="Grade 7-A">' +
+                '<input class="ms-inp" name="amt" type="number" value="12500" required>' +
+                '<button class="sx-btn sx-btn-primary sx-btn-sm" type="submit">+ Admit Student &amp; Send Challan</button>' +
+              '</form>' +
+            '</div>' +
+          '</div></div>';
+      }
+      if (active === 'restaurant') {
+        var rbn = bName('Saffron Grill & Bistro');
+        var menu = [
+          { id: 1, name: 'Smoky Peshawari Karahi', cat: 'Desi', rate: '4.9', price: 2450 },
+          { id: 2, name: 'Royal Mutton Biryani', cat: 'Desi', rate: '4.8', price: 1150 },
+          { id: 3, name: 'Truffle Smash Burger', cat: 'Fast Food', rate: '4.9', price: 1350 },
+          { id: 4, name: 'Mint Margarita Pitcher', cat: 'Drinks', rate: '4.7', price: 750 }
+        ].filter(function (m) { return restCat === 'All' || m.cat === restCat; });
+        var tot = restCart.reduce(function (a, b) { return a + b.price; }, 0);
+        return '<div class="ms-site ms-bistro">' +
+          '<div class="ms-nav"><span class="ms-brand" style="color:#F59E0B">🍽️ ' + esc(rbn) + '</span><div class="ms-links"><span>Menu</span><span>Branches</span><span>Table Booking</span></div><span class="sx-tag warn">0% App Commission</span></div>' +
+          '<div class="ms-hero" style="background-image:url(\'/assets/industries/restaurants-and-f-and-b.jpg\')">' +
+            '<span class="sx-tag warn">DIRECT ONLINE ORDERING · LIVE KITCHEN</span>' +
+            '<h2>' + esc(rbn) + ' — Fresh to Your Door in 30 Mins</h2>' +
+            '<p>Order directly from our kitchen with instant WhatsApp status updates and loyalty rewards.</p>' +
+          '</div>' +
+          '<div class="ms-body">' +
+            '<div class="sx-tabs" style="margin:0">' + ['All', 'Desi', 'Fast Food', 'Drinks'].map(function (c) {
+              return '<button class="sx-tab ' + (restCat === c ? 'active' : '') + '" data-rcat="' + c + '">' + c + '</button>';
+            }).join('') + '</div>' +
+            '<div class="sx-grid2">' +
+              '<div style="display:grid;gap:8px">' +
+                menu.map(function (m) {
+                  return '<div class="ms-card" style="display:flex;justify-content:space-between;align-items:center;gap:10px">' +
+                    '<div><b>' + m.name + '</b><div class="ms-mut" style="font-size:.74rem">⭐ ' + m.rate + ' · ' + m.cat + '</div><b style="color:#F59E0B;font-size:.86rem">' + pkr(m.price) + '</b></div>' +
+                    '<button class="sx-btn sx-btn-primary sx-btn-sm" style="background:linear-gradient(120deg,#D97706,#F59E0B);color:#120E0B" data-radd="' + m.id + '">+ Add</button></div>';
+                }).join('') +
+              '</div>' +
+              '<div class="ms-card" style="display:grid;gap:8px;align-content:start"><b style="color:#F59E0B">🛒 Your Order (' + restCart.length + ' items)</b>' +
+                (restCart.length ? restCart.map(function (x) { return '<div style="display:flex;justify-content:space-between;font-size:.8rem;padding:4px 0;border-bottom:1px solid rgba(255,255,255,.08)"><span>' + x.name + '</span><b>' + pkr(x.price) + '</b></div>'; }).join('') : '<p class="ms-mut" style="font-size:.8rem;margin:0">Tap + Add on any dish to test live ordering.</p>') +
+                '<div style="font-weight:800;font-size:1rem;color:#F59E0B">Total: ' + pkr(tot) + '</div>' +
+                '<button class="sx-btn sx-btn-wa sx-btn-sm" id="r-order" ' + (restCart.length ? '' : 'disabled') + '>🔥 Send to Live Kitchen</button>' +
+                (restOrderStep ? '<div style="padding:9px;border-radius:8px;background:rgba(16,185,129,.16);border:1px solid rgba(16,185,129,.4);font-size:.78rem;color:#6EE7B7">' + restOrderStep + '</div>' : '') +
+              '</div>' +
+            '</div>' +
+          '</div></div>';
+      }
+      if (active === 'realestate') {
+        var pbn = bName('Emaar & DHA Prime Realty');
+        var props = [
+          { title: 'DHA Phase 8 Corner Villa', loc: 'Karachi', price: 115000000, label: 'PKR 11.5 Cr', beds: '5 Bed · 500 SqYd' },
+          { title: 'Dubai Marina 2BR Residence', loc: 'Dubai', price: 158000000, label: 'AED 2.1M', beds: '2 Bed · Sea View' },
+          { title: 'Clifton Executive Tower Floor', loc: 'Karachi', price: 82000000, label: 'PKR 8.2 Cr', beds: '4,200 SqFt · Commercial' }
+        ].filter(function (p) { return reFilter === 'All' || p.loc === reFilter; });
+        var samplePrice = 45000000;
+        var monthly = Math.round((samplePrice * (1 - reDown / 100)) / 36);
+        return '<div class="ms-site ms-light">' +
+          '<div class="ms-nav"><span class="ms-brand" style="color:#047857">🏢 ' + esc(pbn) + '</span><div class="ms-links"><span>Buy</span><span>Off-Plan</span><span>Installments</span></div>' +
+            '<div class="sx-tabs" style="margin:0">' + ['All', 'Karachi', 'Dubai'].map(function (c) { return '<button class="sx-tab ' + (reFilter === c ? 'active' : '') + '" style="padding:4px 10px;font-size:.72rem" data-ref="' + c + '">' + c + '</button>'; }).join('') + '</div></div>' +
+          '<div class="ms-hero" style="background-image:url(\'/assets/industries/construction-and-real-estate.jpg\')">' +
+            '<span class="sx-tag ok">VERIFIED LUXURY LISTINGS</span><h2>' + esc(pbn) + ' — Luxury Residences &amp; Commercials</h2><p>Filter verified properties, calculate 36-month payment plans &amp; book private site visits.</p></div>' +
+          '<div class="ms-body">' +
+            '<div class="sx-grid3">' +
+              props.map(function (p) {
+                return '<div class="ms-card"><span class="sx-tag ok" style="background:#ECFDF5;color:#047857;border-color:#A7F3D0">' + p.loc + '</span><h3 style="margin:8px 0 4px;font-size:.94rem">' + p.title + '</h3><div class="ms-mut" style="font-size:.76rem">' + p.beds + '</div><div style="font-weight:800;color:#047857;margin:6px 0">' + p.label + '</div><button class="sx-btn sx-btn-primary sx-btn-sm" style="background:#047857;width:100%" onclick="SXDemo.toast(\'📩 Floorplan & site visit booked for ' + p.title + '!\')">Book Viewing</button></div>';
               }).join('') +
             '</div>' +
-            '<form id="ws-sch-add" class="sx-card" style="display:grid;gap:9px;align-content:start"><h3 style="margin:0">Quick Admission</h3>' +
-              '<input class="sx-input" name="name" required placeholder="Student Full Name">' +
-              '<input class="sx-input" name="cls" required placeholder="Class (e.g. Grade 7)" value="Grade 7">' +
-              '<input class="sx-input" name="amt" type="number" value="12000" required placeholder="Monthly Fee PKR">' +
-              '<button class="sx-btn sx-btn-primary sx-btn-sm" type="submit">+ Admit &amp; Generate Voucher</button>' +
+            '<div class="ms-card" style="display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap">' +
+              '<div style="flex:1;min-width:200px"><b>Live 36-Month Installment Calculator (PKR 4.5 Cr Unit)</b><div class="ms-mut" style="font-size:.78rem">Down Payment: <b>' + reDown + '%</b></div><input type="range" id="re-down" min="10" max="50" step="5" value="' + reDown + '" style="width:100%"></div>' +
+              '<div style="text-align:right"><small class="ms-mut">Est. Monthly Installment</small><div style="font-family:var(--disp);font-size:1.3rem;font-weight:800;color:#047857">' + pkr(monthly) + ' / mo</div></div>' +
+            '</div>' +
+          '</div></div>';
+      }
+      if (active === 'booking') {
+        var sbn = bName('Aurelia Salon & Aesthetic Clinic');
+        return '<div class="ms-site ms-rose">' +
+          '<div class="ms-nav"><span class="ms-brand" style="color:#BE185D">💅 ' + esc(sbn) + '</span><div class="ms-links"><span>Treatments</span><span>Specialists</span><span>Reviews 4.9★</span></div></div>' +
+          '<div class="ms-hero" style="background-image:url(\'/assets/industries/healthcare.jpg\')">' +
+            '<span class="sx-tag" style="background:#BE185D;color:#fff;border:0">70% FEWER NO-SHOWS · WHATSAPP REMINDERS</span>' +
+            '<h2>' + esc(sbn) + ' — Instant Online Booking</h2><p>Pick your treatment &amp; time slot to get an instant digital booking pass.</p></div>' +
+          '<div class="ms-body">' +
+            '<form id="bk-frm" class="ms-card" style="display:grid;gap:11px;max-width:560px;margin:0 auto;width:100%">' +
+              '<select class="ms-inp" name="svc"><option>Signature Bridal Glow &amp; Makeup (PKR 35,000)</option><option>HydraFacial MD + Skin Analysis (PKR 8,500)</option><option>Dental Whitening Consultation (PKR 12,000)</option></select>' +
+              '<div><small class="ms-mut" style="font-weight:700;display:block;margin-bottom:6px">Choose Available Slot:</small><div style="display:flex;gap:8px;flex-wrap:wrap">' +
+                ['11:00 AM', '01:00 PM', '02:30 PM', '05:00 PM', '07:30 PM'].map(function (sl) {
+                  return '<button type="button" class="ms-slot ' + (bookSlot === sl ? 'on' : '') + '" data-bslot="' + sl + '">' + sl + '</button>';
+                }).join('') +
+              '</div></div>' +
+              '<input class="ms-inp" name="cname" required placeholder="Your Full Name &amp; WhatsApp">' +
+              '<button class="sx-btn sx-btn-primary" style="background:linear-gradient(120deg,#BE185D,#EC4899)" type="submit">✨ Confirm Appointment (' + bookSlot + ')</button>' +
+              (bookConfirmed ? '<div style="padding:10px;border-radius:10px;background:#FDF2F8;border:1px solid #F472B6;color:#9D174D;font-size:.82rem;font-weight:700">' + esc(bookConfirmed) + '</div>' : '') +
             '</form>' +
           '</div></div>';
       }
       if (active === 'corporate') {
-        return '<div style="display:grid;gap:16px">' +
-          '<div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);padding-bottom:10px"><b>APEX GLOBAL HOLDINGS</b><div style="display:flex;gap:12px;font-size:.78rem;color:var(--titanium)"><span>About</span><span>Services</span><span>Projects</span><span>Contact</span></div></div>' +
-          '<div style="padding:24px;border-radius:14px;background:linear-gradient(125deg,#0B1A33,#131036);border:1px solid rgba(0,229,255,.25)">' +
-            '<span class="sx-tag ok">ISO 9001 CERTIFIED</span><h2 style="margin:10px 0 8px">Enterprise Logistics &amp; Infrastructure Across MENA</h2><p style="color:var(--titanium);margin:0 0 14px">Operating 14 distribution hubs with real-time ERP visibility and 99.4% on-time fulfillment.</p>' +
-            '<button class="sx-btn sx-btn-primary sx-btn-sm" onclick="SXDemo.toast(\'Scrolled to Corporate Inquiry Form!\')">Request Corporate Proposal</button></div>' +
-          '<div class="sx-grid3"><div class="sx-card"><b>14+ Hubs</b><p style="font-size:.78rem;color:var(--titanium)">Karachi, Dubai &amp; Riyadh</p></div><div class="sx-card"><b>420+ Clients</b><p style="font-size:.78rem;color:var(--titanium)">Enterprise SLAs</p></div><div class="sx-card"><b>24/7 Ops</b><p style="font-size:.78rem;color:var(--titanium)">Live Tracking Portal</p></div></div>' +
-          '<form class="sx-card sx-row" onsubmit="event.preventDefault();SXDemo.toast(\'✅ Corporate contact inquiry simulated!\');this.reset()"><input class="sx-input" style="flex:1" required placeholder="Your Name"><input class="sx-input" style="flex:1" required placeholder="Work Email"><button class="sx-btn sx-btn-cyan sx-btn-sm" type="submit">Send Inquiry</button></form></div>';
-      }
-      if (active === 'realestate') {
-        var props = [
-          { title: 'DHA Phase 8 Luxury Villa', loc: 'Karachi', price: 'PKR 11.5 Cr', beds: '5 Bed · 500 SqYd' },
-          { title: 'Marina Skyline 2BR Residence', loc: 'Dubai', price: 'AED 2.1M', beds: '2 Bed · Sea View' },
-          { title: 'Clifton Commercial Tower Floor', loc: 'Karachi', price: 'PKR 8.2 Cr', beds: '4,200 SqFt · Corner' },
-          { title: 'Downtown Executive Suite', loc: 'Dubai', price: 'AED 1.65M', beds: '1 Bed · Burj View' }
-        ].filter(function (p) { return reFilter === 'All' || p.loc === reFilter; });
-        return '<div class="sx-row" style="justify-content:space-between;margin-bottom:14px"><b>ESTATEFLOW PROPERTIES</b><div class="sx-tabs" style="margin:0">' +
-          ['All', 'Karachi', 'Dubai'].map(function (c) { return '<button class="sx-tab ' + (reFilter === c ? 'active' : '') + '" data-ref="' + c + '">' + c + '</button>'; }).join('') +
-          '</div></div><div class="sx-grid2">' +
-          props.map(function (p) {
-            return '<div class="sx-card"><span class="sx-tag">' + p.loc + '</span><h3 style="margin-top:8px">' + p.title + '</h3><p style="color:var(--titanium);font-size:.8rem">' + p.beds + '</p><b style="color:var(--cyan)">' + p.price + '</b><div style="margin-top:10px"><button class="sx-btn sx-btn-primary sx-btn-sm" onclick="SXDemo.toast(\'📩 Brochure & viewing scheduled for ' + p.title + '!\')">Book Viewing</button></div></div>';
-          }).join('') + '</div>';
+        var cbn = bName('Apex Global Logistics & Holdings');
+        return '<div class="ms-site ms-light">' +
+          '<div class="ms-nav"><span class="ms-brand" style="color:#0F172A">🏛️ ' + esc(cbn) + '</span><div class="ms-links"><span>About</span><span>Solutions</span><span>Global Hubs</span><span>Contact</span></div></div>' +
+          '<div class="ms-hero" style="background-image:url(\'/assets/industries/manufacturing.jpg\')">' +
+            '<span class="sx-tag ok">ISO 9001 · ENTERPRISE PARTNER</span><h2>' + esc(cbn) + '</h2><p>Operating 14 regional hubs across Pakistan, UAE &amp; UK with 99.4% SLA delivery accuracy.</p></div>' +
+          '<div class="ms-body">' +
+            '<div class="sx-grid3"><div class="ms-card"><b>14+ Hubs</b><div class="ms-mut" style="font-size:.78rem">Karachi · Dubai · London</div></div><div class="ms-card"><b>420+ Clients</b><div class="ms-mut" style="font-size:.78rem">Enterprise Supply Chain</div></div><div class="ms-card"><b>99.4% SLA</b><div class="ms-mut" style="font-size:.78rem">Live Cloud Telemetry</div></div></div>' +
+            '<form class="ms-card sx-row" onsubmit="event.preventDefault();SXDemo.toast(\'✅ Corporate RFP inquiry sent!\');this.reset()"><input class="ms-inp" style="flex:1" required placeholder="Executive Name"><input class="ms-inp" style="flex:1" required placeholder="Corporate Email"><button class="sx-btn sx-btn-primary sx-btn-sm" type="submit">Request RFP</button></form>' +
+          '</div></div>';
       }
       if (active === 'education') {
-        return '<div class="sx-grid2"><div class="sx-card"><h3>🎓 Courses &amp; Programs</h3>' +
-          ['Full-Stack Engineering Bootcamp (12 Wks)', 'AI & Data Science Diploma', 'Cambridge O/A Levels Smart Campus'].map(function (c) {
-            return '<div style="padding:10px;border-radius:8px;background:rgba(255,255,255,.04);margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;font-size:.82rem"><span>' + c + '</span><button class="sx-btn sx-btn-ghost sx-btn-sm" onclick="SXDemo.toast(\'Syllabus downloaded (demo)\')">Syllabus</button></div>';
-          }).join('') + '</div>' +
-          '<form class="sx-card" style="display:flex;flex-direction:column;gap:10px" onsubmit="event.preventDefault();SXDemo.toast(\'🎓 Admission application submitted (Demo)!\');this.reset()"><h3>Online Admission Form</h3><input class="sx-input" required placeholder="Student Full Name"><select class="sx-select"><option>Grade 9–10</option><option>AI Bootcamp</option><option>O/A Levels</option></select><input class="sx-input" required placeholder="Parent WhatsApp Number"><button class="sx-btn sx-btn-primary sx-btn-sm" type="submit">Submit Admission</button></form></div>';
-      }
-      if (active === 'restaurant') {
-        var menu = [
-          { id: 1, name: 'Smoky Chicken Karahi (Full)', price: 2450 },
-          { id: 2, name: 'Sindhi Mutton Biryani', price: 1150 },
-          { id: 3, name: 'Truffle Smash Burger Combo', price: 1350 },
-          { id: 4, name: 'Mint Margarita Pitcher', price: 750 }
-        ];
-        var tot = restCart.reduce(function (a, b) { return a + b.price; }, 0);
-        return '<div class="sx-grid2"><div class="sx-card"><h3>🍽️ Direct Commission-Free Menu</h3>' +
-          menu.map(function (m) {
-            return '<div style="display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid var(--line);font-size:.84rem"><span><b>' + m.name + '</b><br><small style="color:var(--cyan)">' + pkr(m.price) + '</small></span><button class="sx-btn sx-btn-primary sx-btn-sm" data-radd="' + m.id + '">+ Add</button></div>';
-          }).join('') + '</div>' +
-          '<div class="sx-card"><h3>Live Order Cart (' + restCart.length + ')</h3>' +
-            (restCart.length ? restCart.map(function (x) { return '<div style="font-size:.8rem;padding:4px 0">• ' + x.name + ' — ' + pkr(x.price) + '</div>'; }).join('') : '<p style="color:var(--titanium);font-size:.82rem">Add dishes to test direct restaurant checkout.</p>') +
-            '<div style="margin-top:12px;font-weight:800;color:var(--cyan)">Total: ' + pkr(tot) + ' (0% App Commission!)</div>' +
-            '<button class="sx-btn sx-btn-wa sx-btn-sm" style="margin-top:10px;width:100%" id="r-order" ' + (restCart.length ? '' : 'disabled') + '>Confirm Demo Kitchen Order</button></div></div>';
-      }
-      if (active === 'booking') {
-        return '<form class="sx-card" style="max-width:520px;margin:0 auto;display:grid;gap:12px" onsubmit="event.preventDefault();SXDemo.toast(\'📅 Appointment confirmed + WhatsApp reminder simulated!\');this.reset()"><h3>💅 Salon &amp; Clinic Instant Booking</h3>' +
-          '<select class="sx-select"><option>Bridal Signature Makeup (PKR 35,000)</option><option>Dental Consultation &amp; Scaling (PKR 6,500)</option><option>HydraFacial Glow Session (PKR 8,000)</option></select>' +
-          '<div class="sx-row"><input class="sx-input" style="flex:1" type="date" value="2026-12-28" required><select class="sx-select" style="flex:1"><option>11:00 AM</option><option>02:30 PM</option><option>05:00 PM</option><option>07:30 PM</option></select></div>' +
-          '<input class="sx-input" required placeholder="Your Name &amp; WhatsApp"><button class="sx-btn sx-btn-primary" type="submit">Confirm Booking Slot</button></form>';
+        var ebn = bName('NextGen Tech Institute');
+        return '<div class="ms-site ms-light">' +
+          '<div class="ms-nav"><span class="ms-brand" style="color:#0284C7">🎓 ' + esc(ebn) + '</span><div class="ms-links"><span>Programs</span><span>Admissions</span><span>Portal</span></div></div>' +
+          '<div class="ms-body"><div class="sx-grid2">' +
+            '<div class="ms-card"><b style="display:block;margin-bottom:8px">Featured 2026 Programs</b>' +
+              ['Full-Stack Engineering (12 Wks)', 'Applied AI & Automation', 'Digital Growth & Meta Ads'].map(function (c) {
+                return '<div style="padding:9px;border-radius:8px;background:#F8FAFC;border:1px solid #E2E8F0;margin-bottom:7px;display:flex;justify-content:space-between;align-items:center;font-size:.8rem"><span>' + c + '</span><button class="sx-btn sx-btn-primary sx-btn-sm" onclick="SXDemo.toast(\'Syllabus opened!\')">Apply</button></div>';
+              }).join('') + '</div>' +
+            '<form class="ms-card" style="display:grid;gap:9px" onsubmit="event.preventDefault();SXDemo.toast(\'🎓 Admission form submitted!\');this.reset()"><b>Fast-Track Admission</b><input class="ms-inp" required placeholder="Student Name"><input class="ms-inp" required placeholder="WhatsApp Number"><button class="sx-btn sx-btn-primary sx-btn-sm" type="submit">Submit Application</button></form>' +
+          '</div></div></div>';
       }
       if (active === 'portfolio') {
         var works = [
-          { t: 'FinEdge Banking UI', c: 'UI/UX' }, { t: 'Zara Crafts D2C', c: 'E-Commerce' },
-          { t: 'MediCare Cloud Portal', c: 'SaaS' }, { t: 'Velocity AI Agents', c: 'SaaS' }
+          { t: 'FinEdge Banking App', c: 'UI/UX' }, { t: 'Zara Crafts D2C', c: 'E-Commerce' },
+          { t: 'MediCare Cloud EHR', c: 'SaaS' }, { t: 'Velocity AI Agents', c: 'SaaS' }
         ].filter(function (w) { return portFilter === 'All' || w.c === portFilter; });
-        return '<div class="sx-tabs">' + ['All', 'UI/UX', 'E-Commerce', 'SaaS'].map(function (c) {
-          return '<button class="sx-tab ' + (portFilter === c ? 'active' : '') + '" data-pf="' + c + '">' + c + '</button>';
-        }).join('') + '</div><div class="sx-grid2">' + works.map(function (w) {
-          return '<div class="sx-card"><span class="sx-tag">' + w.c + '</span><h3 style="margin-top:8px">' + w.t + '</h3><p style="font-size:.8rem;color:var(--titanium)">Delivered in 3 weeks with full design system &amp; custom code.</p><button class="sx-btn sx-btn-ghost sx-btn-sm" onclick="SXDemo.toast(\'Opened case study: ' + w.t + '\')">View Case Study →</button></div>';
-        }).join('') + '</div>';
+        return '<div class="ms-site ms-light"><div class="ms-nav"><span class="ms-brand">✨ ' + esc(bName('SoftNexa Studio')) + '</span><div class="sx-tabs" style="margin:0">' +
+          ['All', 'UI/UX', 'E-Commerce', 'SaaS'].map(function (c) { return '<button class="sx-tab ' + (portFilter === c ? 'active' : '') + '" style="padding:4px 10px;font-size:.72rem" data-pf="' + c + '">' + c + '</button>'; }).join('') +
+          '</div></div><div class="ms-body"><div class="sx-grid2">' +
+          works.map(function (w) { return '<div class="ms-card"><span class="sx-tag">' + w.c + '</span><h3 style="margin:8px 0 4px;font-size:.96rem">' + w.t + '</h3><p class="ms-mut" style="font-size:.78rem;margin:0 0 8px">Delivered in 3 weeks with full brand system &amp; custom code.</p><button class="sx-btn sx-btn-primary sx-btn-sm" onclick="SXDemo.toast(\'Opened case study: ' + w.t + '\')">View Case Study →</button></div>'; }).join('') +
+          '</div></div></div>';
       }
       if (active === 'landing') {
-        return '<div style="text-align:center;padding:24px;border-radius:16px;background:linear-gradient(135deg,rgba(8,123,255,.18),rgba(121,91,255,.18));border:1px solid rgba(0,229,255,.3)">' +
-          '<span class="sx-badge-cyan">HIGH-CONVERSION FUNNEL</span><h2 style="margin:12px 0">Turn 3x More Ad Clicks Into Qualified WhatsApp Leads</h2>' +
-          '<p style="color:var(--titanium);max-width:540px;margin:0 auto 16px">Sub-1.5s load speed, Meta Pixel conversion API, and instant AI qualification built for high-ROAS campaigns.</p>' +
-          '<button class="sx-btn sx-btn-primary" onclick="SXDemo.openInquiry(\'Custom Website Development\')">🚀 Get This Landing Page Built</button></div>';
+        return '<div class="ms-site ms-light"><div class="ms-hero" style="background-image:url(\'/assets/services/ecommerce.jpg\');text-align:center;padding:40px 20px">' +
+          '<span class="sx-badge-cyan">HIGH-ROAS FUNNEL</span><h2>' + esc(bName('Your Brand')) + ' — Convert 3x More Ad Clicks Into WhatsApp Sales</h2>' +
+          '<p style="margin:0 auto 14px">Sub-1.5s mobile load speed, Meta Pixel CAPI tracking &amp; instant AI lead qualification.</p>' +
+          '<button class="sx-btn sx-btn-wa" onclick="SXDemo.openInquiry(\'Custom Website Development\')">💬 Launch My High-Converting Site</button></div></div>';
       }
-      return '<div class="sx-card"><h3>⚡ Business Web Application Portal</h3><div class="sx-kpi-grid"><div class="sx-kpi"><small>Active Users</small><b>1,482</b></div><div class="sx-kpi"><small>API Uptime</small><b>99.98%</b></div><div class="sx-kpi"><small>Daily Tasks</small><b>3,910</b></div></div>' +
-        '<button class="sx-btn sx-btn-cyan sx-btn-sm" onclick="SXDemo.toast(\'⚡ Real-time WebSocket sync simulated!\')">Trigger Live Sync</button></div>';
+      return '<div class="ms-site ms-light"><div class="ms-nav"><span class="ms-brand">⚡ ' + esc(bName('CloudOps Portal')) + '</span><span class="sx-tag ok">99.98% Uptime</span></div>' +
+        '<div class="ms-body"><div class="sx-grid3"><div class="ms-card"><small class="ms-mut">Active Users</small><div style="font-size:1.4rem;font-weight:800;color:#4338CA">1,482</div></div><div class="ms-card"><small class="ms-mut">API Latency</small><div style="font-size:1.4rem;font-weight:800;color:#059669">42 ms</div></div><div class="ms-card"><small class="ms-mut">Tasks Today</small><div style="font-size:1.4rem;font-weight:800;color:#0284C7">3,910</div></div></div></div></div>';
     }
 
     function render() {
       root.innerHTML =
         '<div class="sx-panel">' +
-          '<div class="sx-panel-head"><div><h2>Interactive Website Showcase Studio</h2><small>Operate 8 live working mini-websites across Desktop, Tablet &amp; Mobile viewports</small></div>' +
+          '<div class="sx-panel-head"><div><h2>Interactive Website Showcase Studio</h2><small>9 real branded mini-websites — type any client\'s brand name to rebrand the live preview instantly!</small></div>' +
             '<div class="sx-row">' +
+              '<input class="sx-input" id="ws-brand" style="width:200px;padding:6px 10px;font-size:.78rem" placeholder="Type client brand name..." value="' + esc(customBrand) + '">' +
               '<button class="sx-btn sx-btn-sm ' + (viewport === '100%' ? 'sx-btn-primary' : 'sx-btn-ghost') + '" data-vp="100%">🖥 Desktop</button>' +
               '<button class="sx-btn sx-btn-sm ' + (viewport === '768px' ? 'sx-btn-primary' : 'sx-btn-ghost') + '" data-vp="768px">📱 Tablet</button>' +
               '<button class="sx-btn sx-btn-sm ' + (viewport === '390px' ? 'sx-btn-primary' : 'sx-btn-ghost') + '" data-vp="390px">📲 Mobile</button>' +
-              '<button class="sx-btn sx-btn-cyan sx-btn-sm" onclick="SXDemo.openInquiry(\'Custom Website Development\')">Request Custom Website</button>' +
+              '<button class="sx-btn sx-btn-sm sx-btn-ghost" id="ws-full">' + (isFull ? '✕ Exit Full' : '⛶ Fullscreen') + '</button>' +
+              '<button class="sx-btn sx-btn-cyan sx-btn-sm" onclick="SXDemo.openInquiry(\'Custom Website Development\')">Request Website</button>' +
             '</div></div>' +
           '<div class="sx-tabs">' + sites.map(function (s) {
             return '<button class="sx-tab ' + (active === s[0] ? 'active' : '') + '" data-site="' + s[0] + '">' + s[1] + '</button>';
           }).join('') + '</div>' +
-          '<div class="sx-viewport-frame" data-vp-mode="' + (viewport === '390px' ? 'mobile' : (viewport === '768px' ? 'tablet' : 'desktop')) + '" style="width:' + viewport + ';max-width:100%">' +
-            '<div class="sx-viewport-bar"><div class="sx-dots"><i style="background:#EF4444"></i><i style="background:#F59E0B"></i><i style="background:#10B981"></i></div><span class="sx-viewport-url">https://preview.softnexasolution.com/' + active + '</span><span class="sx-vp-live">LIVE INTERACTIVE</span></div>' +
+          '<div class="sx-viewport-frame ' + (isFull ? 'is-full' : '') + '" data-vp-mode="' + (viewport === '390px' ? 'mobile' : (viewport === '768px' ? 'tablet' : 'desktop')) + '" style="width:' + viewport + ';max-width:100%">' +
+            '<div class="sx-viewport-bar"><div class="sx-dots"><i style="background:#EF4444"></i><i style="background:#F59E0B"></i><i style="background:#10B981"></i></div><span class="sx-viewport-url">https://' + (customBrand.trim() ? customBrand.trim().toLowerCase().replace(/[^a-z0-9]+/g, '') : 'preview.softnexasolution') + '.com/' + active + '</span>' + (isFull ? '<button class="sx-btn sx-btn-ghost sx-btn-sm" id="ws-full-x">✕ Close</button>' : '<span class="sx-vp-live">LIVE INTERACTIVE</span>') + '</div>' +
             '<div class="sx-viewport-body" id="sx-site-body">' + renderSiteBody() + '</div>' +
           '</div>' +
         '</div>';
 
+      var bi = document.getElementById('ws-brand');
+      if (bi) bi.addEventListener('input', function (e) {
+        customBrand = e.target.value;
+        var pos = bi.selectionStart;
+        render();
+        var bi2 = document.getElementById('ws-brand');
+        if (bi2) { bi2.focus(); bi2.setSelectionRange(pos, pos); }
+      });
+      var fb = document.getElementById('ws-full'); if (fb) fb.addEventListener('click', function () { isFull = !isFull; render(); });
+      var fbx = document.getElementById('ws-full-x'); if (fbx) fbx.addEventListener('click', function () { isFull = false; render(); });
       root.querySelectorAll('[data-site]').forEach(function (b) { b.addEventListener('click', function () { active = b.getAttribute('data-site'); render(); }); });
-      root.querySelectorAll('[data-vp]').forEach(function (b) { b.addEventListener('click', function () { viewport = b.getAttribute('data-vp'); render(); }); });
+      root.querySelectorAll('[data-vp]').forEach(function (b) { b.addEventListener('click', function () { viewport = b.getAttribute('data-vp'); isFull = false; render(); }); });
       root.querySelectorAll('[data-ref]').forEach(function (b) { b.addEventListener('click', function () { reFilter = b.getAttribute('data-ref'); render(); }); });
       root.querySelectorAll('[data-pf]').forEach(function (b) { b.addEventListener('click', function () { portFilter = b.getAttribute('data-pf'); render(); }); });
+      root.querySelectorAll('[data-rcat]').forEach(function (b) { b.addEventListener('click', function () { restCat = b.getAttribute('data-rcat'); render(); }); });
+      root.querySelectorAll('[data-bslot]').forEach(function (b) { b.addEventListener('click', function () { bookSlot = b.getAttribute('data-bslot'); render(); }); });
+      var red = document.getElementById('re-down'); if (red) red.addEventListener('input', function (e) { reDown = Number(e.target.value); render(); });
+      var bkf = document.getElementById('bk-frm');
+      if (bkf) bkf.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var fd = new FormData(bkf);
+        bookConfirmed = '✅ Pass Confirmed for ' + fd.get('cname') + ' at ' + bookSlot + ' (' + fd.get('svc') + ') — WhatsApp reminder scheduled!';
+        SXDemo.toast('💅 Booking pass generated!');
+        render();
+      });
       root.querySelectorAll('[data-radd]').forEach(function (b) {
         b.addEventListener('click', function () {
           var id = Number(b.getAttribute('data-radd'));
-          var map = { 1: { name: 'Smoky Chicken Karahi', price: 2450 }, 2: { name: 'Sindhi Mutton Biryani', price: 1150 }, 3: { name: 'Truffle Smash Burger', price: 1350 }, 4: { name: 'Mint Margarita', price: 750 } };
+          var map = { 1: { name: 'Smoky Peshawari Karahi', price: 2450 }, 2: { name: 'Royal Mutton Biryani', price: 1150 }, 3: { name: 'Truffle Smash Burger', price: 1350 }, 4: { name: 'Mint Margarita Pitcher', price: 750 } };
           restCart.push(map[id]); render();
         });
       });
       var ro = document.getElementById('r-order');
-      if (ro) ro.addEventListener('click', function () { restCart = []; SXDemo.toast('🍽️ Order sent to Live Kitchen Display (Demo)!'); render(); });
+      if (ro) ro.addEventListener('click', function () {
+        var oid = '#' + Math.floor(1040 + Math.random() * 89);
+        restCart = [];
+        restOrderStep = '🔥 Order ' + oid + ' Confirmed → Live Kitchen Preparing (ETA: 22 mins)';
+        SXDemo.toast('🍽️ Order ' + oid + ' sent to Live Kitchen Display!');
+        render();
+      });
       root.querySelectorAll('[data-ws-att]').forEach(function (b) {
         b.addEventListener('click', function () {
           var id = Number(b.getAttribute('data-ws-att'));
@@ -179,7 +280,7 @@
       root.querySelectorAll('[data-ws-fee]').forEach(function (b) {
         b.addEventListener('click', function () {
           var id = Number(b.getAttribute('data-ws-fee'));
-          schStudents.forEach(function (s) { if (s.id === id && s.fee !== 'Paid') { s.fee = 'Paid'; SXDemo.toast('📲 Fee marked Paid + WhatsApp receipt alert simulated for ' + s.name); } });
+          schStudents.forEach(function (s) { if (s.id === id && s.fee !== 'Paid') { s.fee = 'Paid'; SXDemo.toast('📲 Fee marked Paid + WhatsApp receipt alert sent for ' + s.name); } });
           render();
         });
       });
@@ -187,8 +288,8 @@
       if (wsa) wsa.addEventListener('submit', function (e) {
         e.preventDefault();
         var fd = new FormData(wsa);
-        schStudents.unshift({ id: Date.now(), name: fd.get('name'), cls: fd.get('cls'), att: 'Present', fee: 'Pending', amt: Number(fd.get('amt') || 12000) });
-        SXDemo.toast('🎓 Student admitted & fee voucher generated!');
+        schStudents.unshift({ id: Date.now(), name: fd.get('name'), cls: fd.get('cls'), att: 'Present', fee: 'Pending', amt: Number(fd.get('amt') || 12500) });
+        SXDemo.toast('🎓 Student admitted & fee challan generated!');
         render();
       });
     }

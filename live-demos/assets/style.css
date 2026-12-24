@@ -156,6 +156,41 @@ button,input,select,textarea{font-family:inherit}
 .sx-viewport-frame[data-vp-mode="mobile"] .sx-card{padding:12px}
 .sx-viewport-frame[data-vp-mode="mobile"] .sx-btn{white-space:normal;text-align:center;line-height:1.25}
 .sx-viewport-frame[data-vp-mode="mobile"] .sx-vp-live{display:none}
+.sx-viewport-frame.is-full{position:fixed;inset:12px;z-index:990;width:calc(100vw - 24px) !important;height:calc(100vh - 24px);display:flex;flex-direction:column}
+.sx-viewport-frame.is-full .sx-viewport-body{flex:1;max-height:none}
+
+/* Authentic Branded Mini-Site Themes inside Website Showcase */
+.ms-site{border-radius:12px;overflow:hidden;font-family:var(--font);line-height:1.5}
+.ms-light{background:#F8FAFC;color:#0F172A}
+.ms-light .ms-nav{background:#FFFFFF;border-bottom:1px solid #E2E8F0;color:#0F172A}
+.ms-light .ms-card{background:#FFFFFF;border:1px solid #E2E8F0;color:#0F172A;box-shadow:0 8px 22px -14px rgba(15,23,42,.18)}
+.ms-light .ms-mut{color:#475569}
+.ms-light .ms-inp{background:#F8FAFC;border:1px solid #CBD5E1;color:#0F172A}
+.ms-bistro{background:#120E0B;color:#FAF5EE}
+.ms-bistro .ms-nav{background:rgba(18,14,11,.94);border-bottom:1px solid rgba(245,158,11,.25);color:#FAF5EE}
+.ms-bistro .ms-card{background:#1B1510;border:1px solid rgba(245,158,11,.22);color:#FAF5EE}
+.ms-bistro .ms-mut{color:#C7B8A6}
+.ms-rose{background:#FFF7FA;color:#1F1224}
+.ms-rose .ms-nav{background:#FFFFFF;border-bottom:1px solid #FBCFE8;color:#1F1224}
+.ms-rose .ms-card{background:#FFFFFF;border:1px solid #FBCFE8;color:#1F1224;box-shadow:0 8px 22px -14px rgba(190,24,93,.15)}
+.ms-rose .ms-mut{color:#6B4C62}
+.ms-rose .ms-inp{background:#FFF5F8;border:1px solid #F9A8D4;color:#1F1224}
+.ms-nav{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 18px;flex-wrap:wrap}
+.ms-brand{font-family:var(--disp);font-weight:800;font-size:.98rem;letter-spacing:-.01em;display:inline-flex;align-items:center;gap:7px}
+.ms-links{display:flex;gap:12px;font-size:.76rem;font-weight:600;opacity:.82;flex-wrap:wrap}
+.ms-hero{position:relative;padding:28px 20px;background-size:cover;background-position:center;color:#fff;overflow:hidden}
+.ms-hero::before{content:'';position:absolute;inset:0;background:linear-gradient(120deg,rgba(7,10,22,.86) 0%,rgba(7,10,22,.58) 100%)}
+.ms-hero > *{position:relative;z-index:2}
+.ms-hero h2{margin:8px 0 6px;font-family:var(--disp);font-size:clamp(1.2rem,2.4vw,1.8rem);line-height:1.15;color:#fff}
+.ms-hero p{margin:0 0 12px;font-size:.84rem;color:rgba(248,250,252,.88);max-width:540px}
+.ms-body{padding:16px 18px;display:grid;gap:14px}
+.ms-card{padding:14px;border-radius:12px}
+.ms-inp{width:100%;padding:8px 10px;border-radius:8px;font-size:.82rem;outline:none}
+.ms-slot{padding:7px 11px;border-radius:8px;border:1px solid #F472B6;background:#fff;color:#9D174D;font-size:.76rem;font-weight:700;cursor:pointer}
+.ms-slot.on{background:#BE185D;color:#fff;border-color:#BE185D}
+.sx-viewport-frame[data-vp-mode="mobile"] .ms-links{display:none}
+.sx-viewport-frame[data-vp-mode="mobile"] .ms-hero{padding:18px 14px}
+.sx-viewport-frame[data-vp-mode="mobile"] .ms-body{padding:12px}
 
 /* 3D Smartphone Simulator (Mobile Apps Demo) */
 .sx-phone-stage{display:grid;grid-template-columns:280px 1fr;gap:22px;align-items:start}
