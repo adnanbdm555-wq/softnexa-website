@@ -84,6 +84,46 @@ function init_reels_queue_table() {
             }
             set_setting('seeded_work_6_reels_v1', '1');
         }
+
+        // One-time idempotent queue seed for the 5 new Voiceover Videos (5 videos in que)
+        if (setting('seeded_que_5_reels_v1', '') !== '1') {
+            $que5Reels = [
+                [
+                    'title'   => 'Custom ERP Software – All Departments in One System | SoftNexa',
+                    'url'     => 'https://softnexasolution.com/assets/reels/videos/softnexa-custom-erp-voiceover.mp4',
+                    'caption' => "🏢 Inventory, accounts, HR aur sales — sab alag-alag spreadsheets mein phanse hue hain?\n\nSoftNexa aap ke business ke liye custom ERP banata hai jahan har department ek hi dashboard par live chalta hai.\n\n✅ Live Inventory & POS billing\n✅ Automated Accounts, P&L & Payroll\n✅ Multi-branch real-time owner dashboard\n\n🚀 Live interactive demo try karein: https://softnexasolution.com/live-demos/software/\n📲 Free 48-hour scope blueprint ke liye WhatsApp karein: +92 335 5556290\n\n#SoftNexa #CustomERP #BusinessSoftware #Automation #Pakistan #Karachi #UAE"
+                ],
+                [
+                    'title'   => 'E-Commerce Showcase – Complete Storefront & Admin Demo | SoftNexa',
+                    'url'     => 'https://softnexasolution.com/assets/reels/videos/softnexa-ecommerce-showcase-voiceover.mp4',
+                    'caption' => "🛒 Sirf social media inbox par orders lena band karein — apna high-converting E-Commerce Brand launch karein!\n\nSoftNexa ka complete E-Commerce Ecosystem aapko deta hai fast storefront + powerful admin panel.\n\n✅ Mobile-first branded storefront & instant checkout\n✅ Automated COD confirmation, courier booking & tracking\n✅ Live revenue analytics, coupons & inventory alerts\n\n🚀 Live E-Commerce demo try karein: https://softnexasolution.com/live-demos/ecommerce/\n📲 WhatsApp: +92 335 5556290\n\n#SoftNexa #Ecommerce #OnlineStore #PakistaniBrands #D2C #COD #Karachi #Pakistan"
+                ],
+                [
+                    'title'   => 'Online Store Launch – Sell 24/7 with COD & Courier Sync | SoftNexa',
+                    'url'     => 'https://softnexasolution.com/assets/reels/videos/softnexa-online-store-voiceover.mp4',
+                    'caption' => "🛍️ Aap ki shop raat ko band ho jati hai, lekin aap ka Online Store 24/7 sales karta hai!\n\nSoftNexa 2–3 hafton mein aap ka complete online store launch karta hai — WhatsApp order alerts aur courier integration ke saath.\n\n✅ Zero commission — 100% aap ka brand aur profit\n✅ JazzCash, EasyPaisa, Cards & COD ready\n✅ WhatsApp AI Assistant jo 24/7 customers ko reply kare\n\n🚀 Live demo dekhein: https://softnexasolution.com/live-demos/ecommerce/\n📲 WhatsApp: +92 335 5556290\n\n#SoftNexa #OnlineStore #EcommercePakistan #WebDevelopment #OnlineBusiness #Karachi"
+                ],
+                [
+                    'title'   => 'School ERP System – Admissions, Fees & WhatsApp Parent Alerts | SoftNexa',
+                    'url'     => 'https://softnexasolution.com/assets/reels/videos/softnexa-school-erp-voiceover.mp4',
+                    'caption' => "🏫 Admission forms, fee registers, attendance aur result cards — sab manual paper work par chal raha hai?\n\nSoftNexa Smart School ERP se poora campus ek digital system par shift karein.\n\n✅ 1-Click Digital Fee Challans & automated WhatsApp reminders\n✅ Daily attendance alerts & parent portal\n✅ Automated exam result cards & multi-campus reporting\n\n🚀 Live School ERP demo try karein: https://softnexasolution.com/live-demos/websites/\n📲 Free live demo ke liye WhatsApp karein: +92 335 5556290\n\n#SoftNexa #SchoolERP #EducationTech #SchoolManagement #EdTech #Pakistan #Karachi"
+                ],
+                [
+                    'title'   => 'Social Media Design & Brand Identity – Scroll-Stopping Creatives | SoftNexa',
+                    'url'     => 'https://softnexasolution.com/assets/reels/videos/softnexa-social-media-design-voiceover.mp4',
+                    'caption' => "🎨 Aap ka brand online scroll karte hue rukwaata hai ya log skip kar dete hain?\n\nSoftNexa Design Studio aap ke business ke liye premium social media creatives, ad banners aur complete brand identity design karta hai.\n\n✅ High-converting Meta & Instagram ad creatives\n✅ Consistent luxury brand guidelines & visual identity\n✅ Reels, motion graphics & campaign-ready designs\n\n🚀 Design Studio demo try karein: https://softnexasolution.com/live-demos/design-studio/\n📲 WhatsApp: +92 335 5556290\n\n#SoftNexa #SocialMediaDesign #BrandIdentity #GraphicDesign #DigitalMarketing #Karachi #Pakistan"
+                ]
+            ];
+            $chkStmt5 = db()->prepare("SELECT id FROM social_reels_queue WHERE title = ? OR video_url = ? LIMIT 1");
+            $insStmt5 = db()->prepare("INSERT INTO social_reels_queue (title, video_url, caption, status) VALUES (?, ?, ?, 'queued')");
+            foreach ($que5Reels as $qr) {
+                $chkStmt5->execute([$qr['title'], $qr['url']]);
+                if (!$chkStmt5->fetch()) {
+                    $insStmt5->execute([$qr['title'], $qr['url'], $qr['caption']]);
+                }
+            }
+            set_setting('seeded_que_5_reels_v1', '1');
+        }
     } catch (Exception $e) {
         error_log('init_reels_queue_table error: ' . $e->getMessage());
     }

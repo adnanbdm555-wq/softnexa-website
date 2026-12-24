@@ -13,6 +13,9 @@ if (isset($_GET['list']) && $_GET['list'] === '1') {
     $items = [];
     try {
         require_once __DIR__ . '/config.php';
+        if (!defined('SOFTNEXA_REELS_INCLUDED')) define('SOFTNEXA_REELS_INCLUDED', true);
+        require_once __DIR__ . '/cron_auto_reels.php';
+        init_reels_queue_table();
         $st = db()->query("SELECT id, title, video_url, caption FROM social_reels_queue ORDER BY id DESC LIMIT 30");
         $rows = $st ? $st->fetchAll(PDO::FETCH_ASSOC) : [];
         foreach ($rows as $r) {
