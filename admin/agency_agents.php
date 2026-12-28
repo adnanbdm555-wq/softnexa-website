@@ -367,7 +367,7 @@ if (($_GET['tt_oauth'] ?? '') === 'callback') {
         $runError = 'TikTok OAuth state mismatch — please click 1-Click Connect TikTok again.';
     } elseif (!empty($_GET['code']) && $ttClientKey !== '' && $ttClientSecret !== '') {
         $host  = $_SERVER['HTTP_HOST'] ?? 'softnexasolution.com';
-        $redir = 'https://' . $host . '/admin/agency_agents.php?tt_oauth=callback';
+        $redir = 'https://' . $host . '/admin/tiktok_callback.php';
         $tokRes = tiktok_http_request('https://open.tiktokapis.com/v2/oauth/token/', 'POST', [
             'client_key'    => $ttClientKey,
             'client_secret' => $ttClientSecret,
@@ -952,7 +952,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && csrf_ok()) {
             $state = bin2hex(random_bytes(12));
             $_SESSION['tt_oauth_state'] = $state;
             $host  = $_SERVER['HTTP_HOST'] ?? 'softnexasolution.com';
-            $redir = 'https://' . $host . '/admin/agency_agents.php?tt_oauth=callback';
+            $redir = 'https://' . $host . '/admin/tiktok_callback.php';
             $authUrl = 'https://www.tiktok.com/v2/auth/authorize/?' . http_build_query([
                 'client_key'    => $ttClientKey,
                 'scope'         => 'user.info.basic,video.publish,video.upload',
@@ -1638,7 +1638,7 @@ admin_head('agency_agents.php', 'Agency Agents Squad · ' . ADMIN_TITLE);
         <input type="password" name="tt_client_secret" autocomplete="new-password" value="<?= e($ttClientSecret) ?>" placeholder="TikTok Client Secret" style="width:210px;font-family:monospace;font-size:.78rem;padding:6px 10px">
         <input type="password" name="tt_refresh_token" autocomplete="new-password" value="<?= e($ttRefreshToken) ?>" placeholder="Refresh Token (auto-saved)" style="width:185px;font-family:monospace;font-size:.78rem;padding:6px 10px">
         <button type="submit" name="action" value="start_tt_oauth" class="btn sm" style="background:#0E0C24;color:#fff;border:0;padding:6px 12px;font-weight:700">🔗 1-Click Connect TikTok</button>
-        <span style="font-size:.72rem">Redirect URI: <code style="user-select:all">https://softnexasolution.com/admin/agency_agents.php?tt_oauth=callback</code></span>
+        <span style="font-size:.72rem">Redirect URI: <code style="user-select:all">https://softnexasolution.com/admin/tiktok_callback.php</code></span>
       </div>
     </details>
   </form>
