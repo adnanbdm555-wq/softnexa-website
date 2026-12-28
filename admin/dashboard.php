@@ -64,6 +64,7 @@ admin_head('dashboard.php', 'Overview · ' . ADMIN_TITLE);
     <?php foreach ([7, 30, 90] as $d): ?>
       <a class="btn sm <?= $days === $d ? 'p' : '' ?>" href="?days=<?= $d ?>"><?= $d ?> days</a>
     <?php endforeach; ?>
+    <a class="btn p sm" href="meetings.php">📹 Schedule Google Meet</a>
     <a class="btn sm" href="leads.php">Open leads<?= $openNew ? ' (' . $openNew . ' new)' : '' ?></a>
   </div>
 </div>

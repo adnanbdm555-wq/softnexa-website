@@ -69,6 +69,7 @@ function nf($n) { return number_format((float)$n); }
 function admin_head($active = '', $title = '') {
     $nav = [
         'dashboard.php'     => 'Overview',
+        'meetings.php'      => 'Google Meetings 📹',
         'leads.php'         => 'Leads',
         'lead_finder.php'   => 'Lead Scout (B2B)',
         'whatsapp_bot.php'  => 'WhatsApp AI Bot 🤖',

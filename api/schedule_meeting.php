@@ -28,9 +28,14 @@ if ($name === '' || !filter_var($email, FILTER_VALIDATE_EMAIL) || $phone === '' 
     json_out(['ok' => false, 'error' => 'Please provide your Name, Email, WhatsApp Phone, Date and Preferred Time.'], 422);
 }
 
-// Generate unique Google Meet room identifier
-$meetSlug = 'sfn-' . substr(md5(uniqid($name, true)), 0, 4) . '-' . substr(md5(uniqid($phone, true)), 4, 3);
-$meetLink = 'https://meet.google.com/' . $meetSlug;
+// Use saved real Google Meet URL from Dashboard, or auto-generate a real instant live video room
+$savedMeetUrl = trim((string)setting('default_google_meet_url', ''));
+if ($savedMeetUrl !== '' && preg_match('#^https?://#i', $savedMeetUrl)) {
+    $meetLink = $savedMeetUrl;
+} else {
+    $safeName = preg_replace('/[^A-Za-z0-9]/', '', ucwords(strtolower(substr($name, 0, 14))));
+    $meetLink = 'https://meet.jit.si/SoftNexa-' . ($safeName ?: 'Client') . '-' . substr(md5(uniqid($phone, true)), 0, 6);
+}
 
 // Build Google Calendar 1-Click Add Event Link
 $startDateTime = date('Ymd\THis\Z', strtotime("$date $timeSlot"));
@@ -98,6 +103,9 @@ $waAlertRes = send_meta_whatsapp_message($adminPhone, $ownerAlert);
 
 // 3. Dispatch WhatsApp Confirmation to the Lead (if phone is clean)
 $cleanClientPhone = preg_replace('/[^0-9]/', '', $phone);
+if (strlen($cleanClientPhone) === 11 && strpos($cleanClientPhone, '03') === 0) {
+    $cleanClientPhone = '92' . substr($cleanClientPhone, 1);
+}
 $clientAlertRes = null;
 if (!empty($cleanClientPhone)) {
     $clientMsg = "Hello " . $name . "! ✨\n\n"
@@ -126,6 +134,16 @@ $emailHtml = "<h2>New Online Meeting Booked on Google Meet</h2>"
     . "<hr><p>View lead in CRM: <a href='https://softnexasolution.com/admin/leads.php?id=" . $leadId . "'>Lead #" . $leadId . "</a></p>";
 
 send_html_email($adminEmail, $emailSubj, $emailHtml, $email);
+if ($email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL)) {
+    $clientEmailHtml = "<h2>Your SoftNexa Online Meeting is Confirmed</h2>"
+        . "<p>Hello <b>" . htmlspecialchars($name) . "</b>,</p>"
+        . "<p><b>Date &amp; Time:</b> " . htmlspecialchars($date . ' at ' . $timeSlot . ' (' . $timezone . ')') . "<br>"
+        . "<b>Topic:</b> " . htmlspecialchars($topic) . "</p>"
+        . "<p><a href='" . htmlspecialchars($meetLink) . "' style='display:inline-block;padding:12px 20px;background:#2563eb;color:#fff;text-decoration:none;border-radius:8px;font-weight:700'>🎥 Join Live Meeting</a></p>"
+        . "<p>Direct Link: <a href='" . htmlspecialchars($meetLink) . "'>" . htmlspecialchars($meetLink) . "</a><br>"
+        . "<a href='" . htmlspecialchars($calUrl) . "'>📅 Add to Google Calendar</a></p>";
+    send_html_email($email, "📅 Confirmed: SoftNexa Meeting on {$date} at {$timeSlot}", $clientEmailHtml, $adminEmail);
+}
 
 // Return full response with Meet details
 json_out([
