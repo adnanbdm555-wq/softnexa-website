@@ -43,6 +43,10 @@ function init_reels_queue_table() {
         if (!$colChkPg || $colChkPg->rowCount() === 0) {
             db()->exec("ALTER TABLE social_reels_queue ADD COLUMN li_page_post_id VARCHAR(160) DEFAULT '' AFTER li_post_id");
         }
+        $colChkTt = db()->query("SHOW COLUMNS FROM social_reels_queue LIKE 'tt_publish_id'");
+        if (!$colChkTt || $colChkTt->rowCount() === 0) {
+            db()->exec("ALTER TABLE social_reels_queue ADD COLUMN tt_publish_id VARCHAR(160) DEFAULT '' AFTER li_page_post_id");
+        }
 
         // One-time idempotent queue seed for the 6 Work / Service Voiceover Videos (with exact PDF captions)
         if (setting('seeded_work_6_reels_v1', '') !== '1') {
@@ -903,37 +907,191 @@ function publish_next_auto_reel($forceManual = false, $specificReelId = 0) {
         }
     }
 
+    // 5B. PUBLISH TO TIKTOK (@softnexasolution via Official TikTok Content Posting API v2)
+    $ttPublishId = (string)($reel['tt_publish_id'] ?? '');
+    if ($ttPublishId === '' && trim((string)setting('tt_access_token', '')) !== '') {
+        $ttRes = tiktok_publish_video($reel['video_url'], $caption, $reel['title']);
+        if (!empty($ttRes['ok'])) {
+            $ttPublishId = (string)$ttRes['publish_id'];
+            try { db(true)->prepare("UPDATE social_reels_queue SET tt_publish_id = ? WHERE id = ?")->execute([$ttPublishId, $reel['id']]); } catch (Exception $e) {}
+        } elseif (empty($ttRes['skipped'])) {
+            $errors[] = 'TikTok: ' . ($ttRes['error'] ?? 'Video publish failed');
+        }
+    }
+
     // 6. Save final status in database (force fresh MySQL connection!)
-    $succeeded = ($fbVideoId !== '' || $igMediaId !== '' || $liPostId !== '');
+    $succeeded = ($fbVideoId !== '' || $igMediaId !== '' || $liPostId !== '' || $ttPublishId !== '');
     $errText   = implode(' | ', $errors);
     $liTargetCfgNow = trim((string)setting('li_author_urn', ''));
     $liPagePostIdNow = ($liPostId !== '' && $liTargetCfgNow !== '' && (preg_match('/^\d+$/', $liTargetCfgNow) || stripos($liTargetCfgNow, 'organization:') !== false))
         ? $liPostId
         : (string)($reel['li_page_post_id'] ?? '');
-    db(true)->prepare("UPDATE social_reels_queue SET status = ?, fb_video_id = ?, ig_media_id = ?, li_post_id = ?, li_page_post_id = ?, last_error = ? WHERE id = ?")
-        ->execute([$succeeded ? 'posted' : 'failed', $fbVideoId, $igMediaId, $liPostId, $liPagePostIdNow, $errText, $reel['id']]);
+    db(true)->prepare("UPDATE social_reels_queue SET status = ?, fb_video_id = ?, ig_media_id = ?, li_post_id = ?, li_page_post_id = ?, tt_publish_id = ?, last_error = ? WHERE id = ?")
+        ->execute([$succeeded ? 'posted' : 'failed', $fbVideoId, $igMediaId, $liPostId, $liPagePostIdNow, $ttPublishId, $errText, $reel['id']]);
 
     if ($succeeded) {
         set_setting('auto_reels_last_run', date('Y-m-d H:i:s'));
     }
 
     $parts = [];
-    if ($fbVideoId !== '') $parts[] = "FB: {$fbVideoId}";
-    if ($igMediaId !== '') $parts[] = "IG: {$igMediaId}";
-    if ($liPostId !== '')  $parts[] = "LinkedIn: {$liPostId}";
+    if ($fbVideoId !== '')   $parts[] = "FB: {$fbVideoId}";
+    if ($igMediaId !== '')   $parts[] = "IG: {$igMediaId}";
+    if ($liPostId !== '')    $parts[] = "LinkedIn: {$liPostId}";
+    if ($ttPublishId !== '') $parts[] = "TikTok: {$ttPublishId}";
 
     return [
-        'ok'          => $succeeded,
-        'reel_id'     => $reel['id'],
-        'title'       => $reel['title'],
-        'fb_video_id' => $fbVideoId,
-        'ig_media_id' => $igMediaId,
-        'li_post_id'  => $liPostId,
-        'notes'       => $errText,
-        'message'     => $succeeded
+        'ok'            => $succeeded,
+        'reel_id'       => $reel['id'],
+        'title'         => $reel['title'],
+        'fb_video_id'   => $fbVideoId,
+        'ig_media_id'   => $igMediaId,
+        'li_post_id'    => $liPostId,
+        'tt_publish_id' => $ttPublishId,
+        'notes'         => $errText,
+        'message'       => $succeeded
             ? ('🎉 Video Published! [' . implode(' | ', $parts) . ']' . ($errText ? " (Note: {$errText})" : ''))
             : ('⚠️ Publish Failed: ' . $errText)
     ];
+}
+
+/* ============================================================
+   OFFICIAL TIKTOK CONTENT POSTING API v2 (@softnexasolution)
+   ============================================================ */
+function tiktok_http_request($url, $method = 'POST', $body = null, $headers = [], $timeout = 35) {
+    $ch = curl_init($url);
+    $opts = [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT        => $timeout,
+        CURLOPT_SSL_VERIFYPEER => false,
+        CURLOPT_SSL_VERIFYHOST => false,
+        CURLOPT_HTTPHEADER     => $headers
+    ];
+    if (strtoupper($method) === 'POST') {
+        $opts[CURLOPT_POST] = true;
+        if ($body !== null) {
+            $opts[CURLOPT_POSTFIELDS] = is_array($body) ? http_build_query($body) : $body;
+        }
+    }
+    curl_setopt_array($ch, $opts);
+    $raw  = curl_exec($ch);
+    $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $err  = curl_error($ch);
+    curl_close($ch);
+    return ['code' => $code, 'raw' => $raw, 'json' => json_decode((string)$raw, true), 'curl_error' => $err];
+}
+
+function tiktok_refresh_access_token() {
+    $clientKey    = trim((string)setting('tt_client_key', ''));
+    $clientSecret = trim((string)setting('tt_client_secret', ''));
+    $refreshTok   = trim((string)setting('tt_refresh_token', ''));
+    if ($clientKey === '' || $clientSecret === '' || $refreshTok === '') {
+        return ['ok' => false, 'error' => 'Missing TikTok refresh credentials'];
+    }
+    $res = tiktok_http_request('https://open.tiktokapis.com/v2/oauth/token/', 'POST', [
+        'client_key'    => $clientKey,
+        'client_secret' => $clientSecret,
+        'grant_type'    => 'refresh_token',
+        'refresh_token' => $refreshTok
+    ], ['Content-Type: application/x-www-form-urlencoded'], 25);
+
+    if (!empty($res['json']['access_token'])) {
+        set_setting('tt_access_token', (string)$res['json']['access_token']);
+        if (!empty($res['json']['refresh_token'])) {
+            set_setting('tt_refresh_token', (string)$res['json']['refresh_token']);
+        }
+        return ['ok' => true, 'access_token' => (string)$res['json']['access_token']];
+    }
+    return ['ok' => false, 'error' => (string)($res['json']['error_description'] ?? $res['json']['message'] ?? 'Token refresh failed')];
+}
+
+function tiktok_publish_video($videoUrl, $caption, $title = '') {
+    $accessToken = trim((string)setting('tt_access_token', ''));
+    if ($accessToken === '') {
+        return ['ok' => false, 'skipped' => true, 'error' => 'TikTok Access Token not configured'];
+    }
+    $privacy = trim((string)setting('tt_privacy_level', 'PUBLIC_TO_EVERYONE')) ?: 'PUBLIC_TO_EVERYONE';
+    $cleanTitle = trim(preg_replace('/\s+/', ' ', (string)($caption !== '' ? $caption : $title)));
+    if (mb_strlen($cleanTitle) > 2100) {
+        $cleanTitle = mb_substr($cleanTitle, 0, 2097) . '...';
+    }
+
+    $tryPost = function ($token, $mode, $privLevel) use ($videoUrl, $cleanTitle) {
+        $endpoint = ($mode === 'inbox')
+            ? 'https://open.tiktokapis.com/v2/post/publish/inbox/video/init/'
+            : 'https://open.tiktokapis.com/v2/post/publish/video/init/';
+        $payload = ($mode === 'inbox')
+            ? ['source_info' => ['source' => 'PULL_FROM_URL', 'video_url' => $videoUrl]]
+            : [
+                'post_info' => [
+                    'title'                    => $cleanTitle,
+                    'privacy_level'            => $privLevel,
+                    'disable_duet'             => false,
+                    'disable_comment'          => false,
+                    'disable_stitch'           => false,
+                    'video_cover_timestamp_ms' => 1000
+                ],
+                'source_info' => [
+                    'source'    => 'PULL_FROM_URL',
+                    'video_url' => $videoUrl
+                ]
+            ];
+        return tiktok_http_request($endpoint, 'POST', json_encode($payload), [
+            'Authorization: Bearer ' . $token,
+            'Content-Type: application/json; charset=UTF-8'
+        ], 40);
+    };
+
+    $res = $tryPost($accessToken, 'direct', $privacy);
+    // Auto-refresh expired token once if refresh_token is saved
+    $errCode = (string)($res['json']['error']['code'] ?? '');
+    if ($res['code'] === 401 || $errCode === 'access_token_invalid') {
+        $ref = tiktok_refresh_access_token();
+        if (!empty($ref['ok'])) {
+            $accessToken = $ref['access_token'];
+            $res = $tryPost($accessToken, 'direct', $privacy);
+            $errCode = (string)($res['json']['error']['code'] ?? '');
+        }
+    }
+    // If TikTok app is unaudited (sandbox/dev mode), gracefully fall back to SELF_ONLY or Creator Inbox Draft
+    if (empty($res['json']['data']['publish_id']) && ($errCode === 'unaudited_client_can_only_post_to_private_accounts' || $errCode === 'scope_not_authorized')) {
+        $res2 = $tryPost($accessToken, 'direct', 'SELF_ONLY');
+        if (!empty($res2['json']['data']['publish_id'])) {
+            return ['ok' => true, 'publish_id' => (string)$res2['json']['data']['publish_id'], 'mode' => 'SELF_ONLY'];
+        }
+        $res3 = $tryPost($accessToken, 'inbox', 'SELF_ONLY');
+        if (!empty($res3['json']['data']['publish_id'])) {
+            return ['ok' => true, 'publish_id' => (string)$res3['json']['data']['publish_id'], 'mode' => 'inbox_draft'];
+        }
+        $res = $res2;
+    }
+
+    if (!empty($res['json']['data']['publish_id'])) {
+        return ['ok' => true, 'publish_id' => (string)$res['json']['data']['publish_id'], 'mode' => $privacy];
+    }
+    $errMsg = (string)($res['json']['error']['message'] ?? $res['json']['error']['code'] ?? $res['curl_error'] ?? ('HTTP ' . $res['code']));
+    return ['ok' => false, 'error' => $errMsg];
+}
+
+function publish_reel_tiktok_only($reelId) {
+    @ignore_user_abort(true);
+    @set_time_limit(120);
+    init_reels_queue_table();
+    $st = db()->prepare("SELECT * FROM social_reels_queue WHERE id = ? LIMIT 1");
+    $st->execute([(int)$reelId]);
+    $reel = $st->fetch(PDO::FETCH_ASSOC);
+    if (!$reel) return ['ok' => false, 'message' => 'Reel not found in queue.'];
+
+    $caption = trim((string)$reel['caption']) ?: (string)$reel['title'];
+    $ttRes = tiktok_publish_video($reel['video_url'], $caption, $reel['title']);
+    if (!empty($ttRes['ok'])) {
+        $pid = (string)$ttRes['publish_id'];
+        db(true)->prepare("UPDATE social_reels_queue SET tt_publish_id = ?, last_error = '' WHERE id = ?")->execute([$pid, $reel['id']]);
+        $modeNote = !empty($ttRes['mode']) ? (' (' . $ttRes['mode'] . ')') : '';
+        return ['ok' => true, 'publish_id' => $pid, 'message' => "🎵 Published to TikTok (@softnexasolution)! Publish ID: {$pid}{$modeNote}"];
+    }
+    $err = (string)($ttRes['error'] ?? 'TikTok publish failed');
+    db(true)->prepare("UPDATE social_reels_queue SET last_error = ? WHERE id = ?")->execute(['TikTok: ' . $err, $reel['id']]);
+    return ['ok' => false, 'message' => '⚠️ TikTok Publish Failed: ' . $err];
 }
 
 /**

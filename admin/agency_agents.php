@@ -349,6 +349,47 @@ if (($_GET['li_oauth'] ?? '') === 'callback') {
     }
 }
 
+// TikTok Settings (@softnexasolution)
+$ttClientKey    = trim((string)setting('tt_client_key', ''));
+$ttClientSecret = trim((string)setting('tt_client_secret', ''));
+$ttAccessToken  = trim((string)setting('tt_access_token', ''));
+$ttRefreshToken = trim((string)setting('tt_refresh_token', ''));
+$ttPrivacy      = trim((string)setting('tt_privacy_level', 'PUBLIC_TO_EVERYONE')) ?: 'PUBLIC_TO_EVERYONE';
+$ttHandle       = trim((string)setting('tt_handle', 'softnexasolution')) ?: 'softnexasolution';
+
+// Handle TikTok 1-Click OAuth Callback (?tt_oauth=callback&code=...)
+if (($_GET['tt_oauth'] ?? '') === 'callback') {
+    $oauthState = (string)($_GET['state'] ?? '');
+    $savedState = (string)($_SESSION['tt_oauth_state'] ?? '');
+    if (!empty($_GET['error'])) {
+        $runError = 'TikTok OAuth Error: ' . trim((string)($_GET['error_description'] ?? $_GET['error']));
+    } elseif ($oauthState === '' || $savedState === '' || !hash_equals($savedState, $oauthState)) {
+        $runError = 'TikTok OAuth state mismatch — please click 1-Click Connect TikTok again.';
+    } elseif (!empty($_GET['code']) && $ttClientKey !== '' && $ttClientSecret !== '') {
+        $host  = $_SERVER['HTTP_HOST'] ?? 'softnexasolution.com';
+        $redir = 'https://' . $host . '/admin/agency_agents.php?tt_oauth=callback';
+        $tokRes = tiktok_http_request('https://open.tiktokapis.com/v2/oauth/token/', 'POST', [
+            'client_key'    => $ttClientKey,
+            'client_secret' => $ttClientSecret,
+            'code'          => trim((string)$_GET['code']),
+            'grant_type'    => 'authorization_code',
+            'redirect_uri'  => $redir
+        ], ['Content-Type: application/x-www-form-urlencoded'], 25);
+
+        if (!empty($tokRes['json']['access_token'])) {
+            $ttAccessToken = trim((string)$tokRes['json']['access_token']);
+            set_setting('tt_access_token', $ttAccessToken);
+            if (!empty($tokRes['json']['refresh_token'])) {
+                $ttRefreshToken = trim((string)$tokRes['json']['refresh_token']);
+                set_setting('tt_refresh_token', $ttRefreshToken);
+            }
+            $runNotice = '🎵 TikTok Connected Successfully (@' . $ttHandle . ')! Daily Auto-Reels will now auto-publish to TikTok too.';
+        } else {
+            $runError = 'TikTok Token Exchange Failed: ' . ($tokRes['json']['error_description'] ?? $tokRes['json']['message'] ?? $tokRes['raw'] ?? 'Unknown error');
+        }
+    }
+}
+
 // Helper: Discover working Gemini models via Google ListModels API
 function discover_gemini_models($key) {
     $key = trim($key);
@@ -884,6 +925,44 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && csrf_ok()) {
             header('Location: ' . $authUrl);
             exit;
         }
+    } elseif ($action === 'save_tt_settings') {
+        $ttClientKey    = trim((string)($_POST['tt_client_key'] ?? $ttClientKey));
+        $ttClientSecret = trim((string)($_POST['tt_client_secret'] ?? $ttClientSecret));
+        $ttAccessToken  = trim((string)($_POST['tt_access_token'] ?? ''));
+        $ttRefreshToken = trim((string)($_POST['tt_refresh_token'] ?? $ttRefreshToken));
+        $ttPrivacy      = trim((string)($_POST['tt_privacy_level'] ?? 'PUBLIC_TO_EVERYONE')) ?: 'PUBLIC_TO_EVERYONE';
+        $ttHandle       = ltrim(trim((string)($_POST['tt_handle'] ?? 'softnexasolution')), '@') ?: 'softnexasolution';
+        set_setting('tt_client_key', $ttClientKey);
+        set_setting('tt_client_secret', $ttClientSecret);
+        set_setting('tt_access_token', $ttAccessToken);
+        set_setting('tt_refresh_token', $ttRefreshToken);
+        set_setting('tt_privacy_level', $ttPrivacy);
+        set_setting('tt_handle', $ttHandle);
+        $runNotice = $ttAccessToken !== ''
+            ? '🎵 TikTok Auto-Publish settings saved (@' . $ttHandle . ')! Ab Auto-Reels TikTok par bhi post hongi.'
+            : '🎵 TikTok credentials saved (@' . $ttHandle . '). Ab 1-Click Connect TikTok ya Access Token add karein.';
+    } elseif ($action === 'start_tt_oauth') {
+        $ttClientKey    = trim((string)($_POST['tt_client_key'] ?? $ttClientKey));
+        $ttClientSecret = trim((string)($_POST['tt_client_secret'] ?? $ttClientSecret));
+        set_setting('tt_client_key', $ttClientKey);
+        set_setting('tt_client_secret', $ttClientSecret);
+        if ($ttClientKey === '' || $ttClientSecret === '') {
+            $runError = '1-Click TikTok OAuth ke liye pehle TikTok Developer Portal se Client Key aur Client Secret enter karein.';
+        } else {
+            $state = bin2hex(random_bytes(12));
+            $_SESSION['tt_oauth_state'] = $state;
+            $host  = $_SERVER['HTTP_HOST'] ?? 'softnexasolution.com';
+            $redir = 'https://' . $host . '/admin/agency_agents.php?tt_oauth=callback';
+            $authUrl = 'https://www.tiktok.com/v2/auth/authorize/?' . http_build_query([
+                'client_key'    => $ttClientKey,
+                'scope'         => 'user.info.basic,video.publish,video.upload',
+                'response_type' => 'code',
+                'redirect_uri'  => $redir,
+                'state'         => $state
+            ]);
+            header('Location: ' . $authUrl);
+            exit;
+        }
     } elseif ($action === 'draft_linkedin_reply') {
         $liReplyIn   = trim((string)($_POST['li_client_msg'] ?? ''));
         $liReplyCtx  = trim((string)($_POST['li_context'] ?? ''));
@@ -1057,10 +1136,18 @@ RULES:
         } else {
             $runError = $igOnlyRes['message'];
         }
+    } elseif ($action === 'publish_tt_only') {
+        $rid = (int)($_POST['reel_id'] ?? 0);
+        $ttOnlyRes = publish_reel_tiktok_only($rid);
+        if (!empty($ttOnlyRes['ok'])) {
+            $runNotice = $ttOnlyRes['message'];
+        } else {
+            $runError = $ttOnlyRes['message'];
+        }
     } elseif ($action === 'requeue_reel') {
         $rid = (int)($_POST['reel_id'] ?? 0);
         if ($rid > 0) {
-            db()->prepare("UPDATE social_reels_queue SET status = 'queued', fb_video_id = '', ig_media_id = '', li_post_id = '', last_error = '' WHERE id = ?")->execute([$rid]);
+            db()->prepare("UPDATE social_reels_queue SET status = 'queued', fb_video_id = '', ig_media_id = '', li_post_id = '', tt_publish_id = '', last_error = '' WHERE id = ?")->execute([$rid]);
             $runNotice = '🔄 Reel dobara Queue mein daal di gayi!';
         }
     } elseif ($action === 'delete_reel') {
@@ -1519,6 +1606,42 @@ admin_head('agency_agents.php', 'Agency Agents Squad · ' . ADMIN_TITLE);
       </div>
     </details>
   </form>
+  <hr style="border:0;border-top:1px dashed var(--line);margin:14px 0">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
+    <div style="font-size:.82rem;font-weight:700">
+      🎵 TikTok Auto-Video Publish (<a href="https://www.tiktok.com/@<?= e($ttHandle) ?>?lang=en" target="_blank" rel="noopener" style="color:var(--ink);text-decoration:underline">@<?= e($ttHandle) ?> ↗</a>)
+      <?php if ($ttAccessToken !== ''): ?>
+        <span style="margin-left:6px;font-size:.72rem;padding:2px 8px;border-radius:99px;background:rgba(16,185,129,.15);color:#059669">🟢 Connected: @<?= e($ttHandle) ?></span>
+      <?php else: ?>
+        <span style="margin-left:6px;font-size:.72rem;padding:2px 8px;border-radius:99px;background:rgba(245,158,11,.15);color:#d97706">⏳ Connect TikTok API Key</span>
+      <?php endif; ?>
+    </div>
+    <a href="https://developers.tiktok.com/apps/" target="_blank" rel="noopener" style="font-size:.76rem;color:#0E0C24;font-weight:700;text-decoration:none">
+      🔑 Open TikTok Developer Portal ↗
+    </a>
+  </div>
+  <form method="post" autocomplete="off" style="display:grid;gap:8px">
+    <input type="hidden" name="csrf" value="<?= e(csrf()) ?>">
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+      <input type="text" name="tt_handle" value="<?= e($ttHandle) ?>" placeholder="softnexasolution" style="width:170px;font-family:monospace;font-size:.8rem;padding:8px 12px">
+      <input type="password" name="tt_access_token" autocomplete="new-password" value="<?= e($ttAccessToken) ?>" placeholder="TikTok OAuth Access Token (act... — scopes: video.publish, video.upload)" style="flex:1;min-width:240px;font-family:monospace;font-size:.8rem;padding:8px 12px">
+      <select name="tt_privacy_level" style="width:175px;font-size:.8rem;padding:8px 10px">
+        <option value="PUBLIC_TO_EVERYONE" <?= $ttPrivacy==='PUBLIC_TO_EVERYONE'?'selected':'' ?>>🌍 Public (Everyone)</option>
+        <option value="SELF_ONLY" <?= $ttPrivacy==='SELF_ONLY'?'selected':'' ?>>🔒 Private / Draft Test</option>
+      </select>
+      <button type="submit" name="action" value="save_tt_settings" class="btn" style="padding:8px 14px;font-size:.82rem;background:#0E0C24;color:#fff;border:0;font-weight:700">💾 Save TikTok</button>
+    </div>
+    <details style="font-size:.77rem;color:var(--mut);margin-top:2px" open>
+      <summary style="cursor:pointer;font-weight:600;color:#0E0C24">1-Click TikTok OAuth Login (Client Key &amp; Client Secret)</summary>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px;padding:8px;border-radius:8px;background:rgba(14,12,36,.05)">
+        <input type="text" name="tt_client_key" value="<?= e($ttClientKey) ?>" placeholder="TikTok Client Key" style="width:190px;font-family:monospace;font-size:.78rem;padding:6px 10px">
+        <input type="password" name="tt_client_secret" autocomplete="new-password" value="<?= e($ttClientSecret) ?>" placeholder="TikTok Client Secret" style="width:210px;font-family:monospace;font-size:.78rem;padding:6px 10px">
+        <input type="password" name="tt_refresh_token" autocomplete="new-password" value="<?= e($ttRefreshToken) ?>" placeholder="Refresh Token (auto-saved)" style="width:185px;font-family:monospace;font-size:.78rem;padding:6px 10px">
+        <button type="submit" name="action" value="start_tt_oauth" class="btn sm" style="background:#0E0C24;color:#fff;border:0;padding:6px 12px;font-weight:700">🔗 1-Click Connect TikTok</button>
+        <span style="font-size:.72rem">Redirect URI: <code style="user-select:all">https://softnexasolution.com/admin/agency_agents.php?tt_oauth=callback</code></span>
+      </div>
+    </details>
+  </form>
 </div>
 
 <?php
@@ -1834,6 +1957,7 @@ try {
             <?php if (!empty($rq['ig_media_id'])): ?><div>📸 IG: <code><?= e($rq['ig_media_id']) ?></code></div><?php endif; ?>
             <?php if (!empty($rq['li_post_id'])): ?><div>💼 LI: <a href="https://www.linkedin.com/feed/update/<?= rawurlencode($rq['li_post_id']) ?>" target="_blank" rel="noopener" style="color:#0A66C2;text-decoration:underline"><code><?= e($rq['li_post_id']) ?></code> ↗</a></div><?php endif; ?>
             <?php if (!empty($rq['li_page_post_id'])): ?><div>🏢 LI Page: <a href="https://www.linkedin.com/feed/update/<?= rawurlencode($rq['li_page_post_id']) ?>" target="_blank" rel="noopener" style="color:#059669;text-decoration:underline"><code><?= e($rq['li_page_post_id']) ?></code> ↗</a></div><?php endif; ?>
+            <?php if (!empty($rq['tt_publish_id'])): ?><div>🎵 TikTok: <a href="https://www.tiktok.com/@<?= e($ttHandle) ?>?lang=en" target="_blank" rel="noopener" style="color:#0E0C24;text-decoration:underline"><code><?= e($rq['tt_publish_id']) ?></code> ↗</a></div><?php endif; ?>
             <?php if (!empty($rq['last_error'])): ?><div style="color:#d97706"><?= e($rq['last_error']) ?></div><?php endif; ?>
           </td>
           <td style="padding:7px 6px;text-align:right;white-space:nowrap">
@@ -1859,6 +1983,14 @@ try {
                   <input type="hidden" name="action" value="publish_li_only">
                   <input type="hidden" name="reel_id" value="<?= (int)$rq['id'] ?>">
                   <button type="submit" class="btn sm" style="padding:3px 8px;font-size:.72rem;background:#0A66C2;color:#fff;border:0"><?= $liIsCompanyPage ? '🏢 Post LI Page' : '💼 Post LI' ?></button>
+                </form>
+              <?php endif; ?>
+              <?php if (empty($rq['tt_publish_id']) && $ttAccessToken !== ''): ?>
+                <form method="post" style="display:inline">
+                  <input type="hidden" name="csrf" value="<?= e(csrf()) ?>">
+                  <input type="hidden" name="action" value="publish_tt_only">
+                  <input type="hidden" name="reel_id" value="<?= (int)$rq['id'] ?>">
+                  <button type="submit" class="btn sm" style="padding:3px 8px;font-size:.72rem;background:#0E0C24;color:#fff;border:0">🎵 Post TikTok</button>
                 </form>
               <?php endif; ?>
               <form method="post" style="display:inline">
