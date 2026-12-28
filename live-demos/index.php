@@ -89,7 +89,7 @@ function h($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); }
       <a href="/live-demos/websites/" class="<?= $rawApp==='websites'?'active':'' ?>">Websites</a>
       <a href="/live-demos/ecommerce/" class="<?= $rawApp==='ecommerce'?'active':'' ?>">E-Commerce</a>
       <a href="/live-demos/ai-automation/" class="<?= $rawApp==='ai-automation'?'active':'' ?>">AI Lab</a>
-      <a href="/live-demos/mobile-apps/" class="<?= $rawApp==='mobile-apps'?'active':'' ?>">Mobile 3D</a>
+      <a href="/live-demos/mobile-apps/" class="<?= $rawApp==='mobile-apps'?'active':'' ?>">Mobile Apps</a>
       <a href="/live-demos/digital-marketing/" class="<?= $rawApp==='digital-marketing'?'active':'' ?>">Marketing</a>
       <a href="/live-demos/design-studio/" class="<?= $rawApp==='design-studio'?'active':'' ?>">Design</a>
       <a href="/live-demos/video-production/" class="<?= $rawApp==='video-production'?'active':'' ?>">Video</a>

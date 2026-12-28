@@ -51,6 +51,20 @@ function sx_blog_slugify($text) {
 
 function sx_blog_trending_topics() {
     return [
+        /* High-Intent Competitor Comparison ("vs" / "Alternative") Keywords */
+        ['keyword' => 'Odoo vs Custom ERP Software in Pakistan & UAE: Total Cost & ROI (2026)', 'category' => 'Competitor Comparison', 'region' => 'Pakistan & UAE'],
+        ['keyword' => 'WATI vs ManyChat vs Official Meta WhatsApp Cloud API: Save 80% Fees', 'category' => 'WhatsApp AI Bots', 'region' => 'Pakistan, UAE & Global'],
+        ['keyword' => 'Shopify vs WooCommerce vs Custom E-Commerce Store in Pakistan (Zero Commission)', 'category' => 'Competitor Comparison', 'region' => 'Pakistan & UAE'],
+        ['keyword' => 'Oladoc & Practo Alternative: Custom Clinic Booking & Bank Transfer Software', 'category' => 'Clinic Software', 'region' => 'Pakistan & UAE'],
+        ['keyword' => 'Foodpanda Commission Alternative: Direct Restaurant Ordering Website & WhatsApp POS', 'category' => 'Restaurant POS', 'region' => 'Pakistan & UK'],
+        ['keyword' => 'HubSpot & Zoho CRM Alternative: Custom AI CRM with Built-in WhatsApp Automation', 'category' => 'Competitor Comparison', 'region' => 'Global'],
+        ['keyword' => 'SAP Business One vs Custom Cloud ERP for Growing SMEs in Dubai, UK & USA', 'category' => 'Custom ERP', 'region' => 'UAE, UK & USA'],
+        ['keyword' => 'Calendly Alternative for Clinics & Salons with IBAN Bank Transfer Verification', 'category' => 'Clinic Software', 'region' => 'Pakistan, UAE & UK'],
+        /* Trending 2026 Semantic & Viral AI Growth Keywords */
+        ['keyword' => 'AI Agents for Small Business Automation: Complete 2026 Playbook & ROI', 'category' => 'AI Automation', 'region' => 'Global'],
+        ['keyword' => 'How to Build a 24/7 AI Receptionist on WhatsApp for Clinics & Agencies', 'category' => 'WhatsApp AI Bots', 'region' => 'Pakistan & UAE'],
+        ['keyword' => 'TikTok, Instagram Reels & Facebook Ads to WhatsApp AI Sales Funnel Automation', 'category' => 'Social Growth', 'region' => 'Pakistan & Global'],
+        ['keyword' => 'Clinic Consultation Fees & Bank Transfer Receipt Verification Software Guide', 'category' => 'Clinic Software', 'region' => 'Pakistan & UAE'],
         ['keyword' => 'WhatsApp AI Chatbot for Business in Pakistan', 'category' => 'WhatsApp AI Bots', 'region' => 'Pakistan'],
         ['keyword' => 'Best Restaurant POS & Direct Ordering System in Karachi', 'category' => 'Restaurant POS', 'region' => 'Karachi, Pakistan'],
         ['keyword' => 'Official Meta WhatsApp Cloud API Setup & Pricing Guide', 'category' => 'WhatsApp AI Bots', 'region' => 'Pakistan & UAE'],
@@ -70,7 +84,7 @@ function sx_blog_trending_topics() {
         ['keyword' => 'WhatsApp Voice Note AI Transcription for Sales & Order Automation', 'category' => 'AI Automation', 'region' => 'Pakistan & UAE'],
         ['keyword' => 'Complete Guide to Integrating TCS, Leopards, Trax & PostEx in E-Commerce', 'category' => 'E-Commerce', 'region' => 'Pakistan'],
         ['keyword' => 'Bilingual Arabic & English SaaS Web App Architecture for UAE Businesses', 'category' => 'Global Engineering', 'region' => 'Dubai, UAE'],
-        ['keyword' => 'How to Turn Facebook & Instagram Reels Comments into Instant WhatsApp Leads', 'category' => 'AI Automation', 'region' => 'Pakistan & Global'],
+        ['keyword' => 'How to Turn Facebook, Instagram, LinkedIn & TikTok Traffic into WhatsApp Leads', 'category' => 'AI Automation', 'region' => 'Pakistan & Global'],
         ['keyword' => 'Custom HR, Payroll & Biometric Attendance ERP for Companies in Pakistan', 'category' => 'Custom ERP', 'region' => 'Pakistan'],
         ['keyword' => 'Dental & Aesthetic Clinic CRM: Automating Follow-Ups & Repeat Visits', 'category' => 'Salon & Clinic', 'region' => 'UAE & UK'],
         ['keyword' => 'Wholesale & Distribution ERP Software for Multi-Warehouse Businesses', 'category' => 'Custom ERP', 'region' => 'Pakistan & UAE'],
@@ -204,15 +218,17 @@ STRICT OUTPUT FORMAT: Return ONLY a valid JSON object with these exact keys:
 }
 
 CONTENT QUALITY RULES:
-1. Length: 900 to 1,300 words of real, actionable insights — zero generic filler!
-2. Structure: Direct AEO answer paragraph at the top (so Google AI Overview & featured snippets pick it up), 4-5 clear <h2> sections, at least 1 clean comparison <table> (e.g., Traditional vs Automated / ROI / Features), bulleted checklists, and practical local + global context (Pakistan PKR/JazzCash/COD/TCS, UAE AED/Dubai, UK/USA standards where relevant).
-3. Natural internal links (use 2-3 naturally inside paragraphs):
-   - <a href=\"/demos\">54 Live Interactive Software Demos</a>
+1. Length: 1,000 to 1,400 words of real, actionable insights — zero generic filler!
+2. Semantic & Competitor SEO: Naturally weave 12-18 semantically related LSI entities, long-tail buyer keywords, and honest competitor comparisons (e.g., Odoo, SAP, Shopify, WATI, ManyChat, Oladoc, Foodpanda, HubSpot) where relevant to the topic.
+3. Structure: Direct 40-60 word AEO answer paragraph at the top (optimized for Google AI Overview & Featured Snippets), 4-5 keyword-rich <h2> sections, at least 1 clean comparison <table> (e.g., Competitor SaaS vs Custom Built / ROI / Pricing), bulleted checklists, and practical local + global context (Pakistan PKR/JazzCash/Raast/COD/TCS, UAE AED/Dubai, UK/USA standards).
+4. Natural internal links (use 3-4 naturally inside paragraphs):
+   - <a href=\"/live-demos/\">Interactive Live Software Demos</a>
+   - <a href=\"/live-demos/clinic-booking/\">Clinic Patient Booking &amp; Bank Transfer Demo</a>
    - <a href=\"/whatsapp-ai-bot.html\">24/7 Official Meta WhatsApp AI Bot</a>
    - <a href=\"/custom-erp-software.html\">Custom ERP, CRM &amp; POS Systems</a>
    - <a href=\"/brief\">Free 48-Hour Scope Blueprint</a>
-4. Include 4 to 5 realistic, high-intent FAQs in the \"faqs\" array.
-5. Mention SoftNexa Solutions naturally as the engineering partner (2–3 week delivery, 100% custom code ownership, WhatsApp +92 335 5556290). Never invent fake client names or fake stats.";
+5. Include 5 realistic, high-intent FAQs in the \"faqs\" array targeting \"People Also Ask\" queries.
+6. Mention SoftNexa Solutions naturally as the engineering partner (2–3 week delivery, 100% custom code ownership, WhatsApp +92 335 5556290). Never invent fake client names or fake stats.";
 
     $userPrompt = "Write today's flagship SEO + AEO + GEO blog post targeting:
 - Primary Topic / Keyword: {$chosenKeyword}
