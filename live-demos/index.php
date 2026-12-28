@@ -84,6 +84,7 @@ function h($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); }
     </a>
     <nav class="sx-top-nav" aria-label="Demo Navigation">
       <a href="/live-demos/" class="<?= $rawApp===''?'active':'' ?>">Hub</a>
+      <a href="/live-demos/clinic-booking/">Clinic System</a>
       <a href="/live-demos/software/" class="<?= $rawApp==='software'?'active':'' ?>">Software</a>
       <a href="/live-demos/websites/" class="<?= $rawApp==='websites'?'active':'' ?>">Websites</a>
       <a href="/live-demos/ecommerce/" class="<?= $rawApp==='ecommerce'?'active':'' ?>">E-Commerce</a>
@@ -154,7 +155,7 @@ function h($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); }
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js" defer></script>
 
 <!-- SoftNexa Global Demo Engine + Modular Interactive Apps -->
-<script src="/live-demos/assets/demo-engine.js?v=4" defer></script>
+<script src="/live-demos/assets/demo-engine.js?v=5" defer></script>
 <?php if ($rawApp === 'software'): ?>
 <script src="/live-demos/assets/app-software.js?v=4" defer></script>
 <?php elseif ($rawApp === 'websites' || $rawApp === 'ecommerce'): ?>

@@ -184,6 +184,7 @@ label{display:block;font-size:.78rem;color:var(--mut);margin-bottom:5px;font-wei
   <?php foreach ($nav as $file => $label): ?>
     <a href="<?= $file ?>" class="<?= $active === $file ? 'on' : '' ?>"><i></i><?= e($label) ?></a>
   <?php endforeach; ?>
+    <a href="../live-demos/clinic-booking/" target="_blank" rel="noopener"><i></i>Clinic Patient System 🏥</a>
   </nav>
   <div class="foot">
     Signed in as <b><?= e($_SESSION['admin'] ?? '') ?></b><br>

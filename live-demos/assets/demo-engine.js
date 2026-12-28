@@ -122,6 +122,7 @@
     var root = document.getElementById('sx-root');
     if (!root) return;
     var cards = [
+      { slug: 'clinic-booking', ico: '🏥', title: 'CLINIC PATIENT SYSTEM', tag: 'Booking + Bank Transfer', desc: 'Interactive Clinic Booking Platform: Transparent consultation fees, live token slips, bank transfer receipt verification, printable QR codes & Clinic Desk.', bars: [70, 86, 78, 94, 88, 98] },
       { slug: 'software', ico: '🏢', title: 'SOFTWARE', tag: '8 Live ERP Modules', desc: 'Complete Business Management SaaS: CRM Pipeline, HR, Finance P&L, Inventory, POS Invoicing, Projects Kanban, School ERP & Law Firm Management.', bars: [45, 72, 58, 92, 81, 96] },
       { slug: 'websites', ico: '🌐', title: 'WEBSITES', tag: '8 Interactive Sites', desc: 'Test 8 working mini-websites (Corporate, Real Estate, Education, Restaurant, Booking, Portfolio, Landing Page, Web App) with Desktop/Tablet/Mobile switcher.', bars: [60, 84, 70, 88, 95, 78] },
       { slug: 'ecommerce', ico: '🛍️', title: 'E-COMMERCE', tag: 'Store + Admin ERP', desc: 'Full dual-interface E-Commerce ecosystem: Customer Storefront (search, cart, coupons, checkout) synced live with Admin Revenue, Inventory & COD Orders.', bars: [55, 68, 90, 74, 86, 98] },

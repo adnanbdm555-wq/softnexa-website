@@ -85,6 +85,19 @@ admin_head('dashboard.php', 'Overview · ' . ADMIN_TITLE);
   <a class="card big" href="briefs.php?status=new" style="text-decoration:none"><b class="<?= $briefsNew ? 'warm' : '' ?>"><?= nf($briefsNew) ?></b><small>Briefs not answered yet</small></a>
 </div>
 
+<div class="card" style="margin-bottom:18px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px;border-color:rgba(16,185,129,.35);background:linear-gradient(110deg,rgba(16,185,129,.06),rgba(2,132,199,.05))">
+  <div>
+    <span class="pill s-won" style="margin-bottom:6px">Live Client Demo · Ready for Google Meet</span>
+    <h2 style="margin-top:4px">Clinic Patient System — Booking, Fees &amp; Bank Transfer</h2>
+    <p class="muted" style="font-size:.86rem;margin:4px 0 0">Interactive patient appointment booking, consultation fee breakdown, bank transfer receipt verification, WhatsApp confirmation &amp; clinic desk.</p>
+  </div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+    <a class="btn p sm" href="../live-demos/clinic-booking/" target="_blank" rel="noopener">🏥 Open Patient Demo</a>
+    <a class="btn sm" href="../live-demos/clinic-booking/#/clinic" target="_blank" rel="noopener">🖥️ Open Clinic Desk</a>
+    <button type="button" class="btn sm" onclick="navigator.clipboard&&navigator.clipboard.writeText(location.origin+'/live-demos/clinic-booking/').then(()=>{this.textContent='✓ Link Copied!';setTimeout(()=>{this.textContent='🔗 Copy Demo Link'},2000)})">🔗 Copy Demo Link</button>
+  </div>
+</div>
+
 <div class="grid2" style="margin-bottom:14px">
   <div class="card">
     <h2>Visitors per day</h2>
