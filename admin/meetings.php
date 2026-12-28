@@ -64,8 +64,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $company  = trim((string)($_POST['company'] ?? ''));
             $phone    = trim((string)($_POST['phone'] ?? ''));
             $email    = trim((string)($_POST['email'] ?? ''));
-            $date     = trim((string)($_POST['date'] ?? date('Y-m-d')));
-            $timeSlot = trim((string)($_POST['time_slot'] ?? '15:00'));
+            $timeMode = trim((string)($_POST['time_mode'] ?? 'fixed'));
+            if (!in_array($timeMode, ['fixed', 'instant', 'flexible'], true)) $timeMode = 'fixed';
+            $date     = trim((string)($_POST['date'] ?? date('Y-m-d'))) ?: date('Y-m-d');
+            $timeSlot = trim((string)($_POST['time_slot'] ?? '15:00')) ?: '15:00';
             $timezone = trim((string)($_POST['timezone'] ?? 'Asia/Karachi')) ?: 'Asia/Karachi';
             $topic    = trim((string)($_POST['topic'] ?? 'Live Software Demo & Discovery Call')) ?: 'Live Software Demo & Discovery Call';
             $notes    = trim((string)($_POST['notes'] ?? ''));
@@ -77,11 +79,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $meetLink = sx_resolve_meet_link($customLk, $defaultMeetUrl, $name);
                 $cleanPhone = sx_norm_phone($phone);
 
-                $startTs = strtotime("$date $timeSlot") ?: time();
+                $startTs = ($timeMode === 'fixed') ? (strtotime("$date $timeSlot") ?: time()) : time();
                 $startDT = gmdate('Ymd\THis\Z', $startTs);
                 $endDT   = gmdate('Ymd\THis\Z', $startTs + 1800);
-                $niceTime = date('g:i A', $startTs);
-                $niceDate = date('D, d M Y', $startTs);
+                if ($timeMode === 'instant') {
+                    $niceDate = 'Today (' . date('d M Y') . ')';
+                    $niceTime = 'Live Now / Instant Join';
+                    $whenLine = "Live Now — Join Anytime Today";
+                } elseif ($timeMode === 'flexible') {
+                    $niceDate = 'Flexible (To Be Confirmed)';
+                    $niceTime = 'At Your Convenience';
+                    $whenLine = "Flexible — Please reply with your preferred time";
+                } else {
+                    $niceTime = date('g:i A', $startTs);
+                    $niceDate = date('D, d M Y', $startTs);
+                    $whenLine = "{$niceDate} at {$niceTime} ({$timezone})";
+                }
 
                 $calDetails = "SoftNexa Live Meeting & Software Demo\n\n"
                     . "Client: {$name}" . ($company ? " ({$company})" : "") . "\n"
@@ -100,8 +113,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $leadId = 0;
                 try {
                     $msgBody = "📅 [ONLINE GOOGLE MEET SCHEDULED]\n"
-                        . "Date: {$niceDate}\n"
-                        . "Time: {$niceTime} ({$timezone})\n"
+                        . "Schedule: {$whenLine}\n"
                         . "Topic: {$topic}\n"
                         . "Meet Link: {$meetLink}\n"
                         . ($notes ? "Notes: {$notes}" : "");
@@ -115,7 +127,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $email,
                         $phone,
                         'Google Meet: ' . $topic,
-                        "Meeting on {$niceDate} at {$niceTime}",
+                        $whenLine,
                         $msgBody,
                         $timezone
                     ]);
@@ -125,15 +137,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
 
                 // Auto-send WhatsApp to Customer via Meta WhatsApp Cloud API
+                $waIntro = $timeMode === 'instant'
+                    ? "Your live online meeting room with *SoftNexa Solutions* is ready *right now*! Tap the link below to join live."
+                    : ($timeMode === 'flexible'
+                        ? "Here is your direct *SoftNexa Solutions* meeting link. Please reply with your preferred day & time so we can join live with you!"
+                        : "Your live online meeting with *SoftNexa Solutions* is confirmed.");
+
                 $clientMsg = "Assalam-o-Alaikum {$name}! ✨\n\n"
-                    . "Your live online meeting with *SoftNexa Solutions* is confirmed.\n\n"
+                    . "{$waIntro}\n\n"
                     . "🎯 *Topic:* {$topic}\n"
-                    . "🗓️ *Date:* {$niceDate}\n"
-                    . "⏰ *Time:* {$niceTime} ({$timezone})\n"
+                    . "🗓️ *Schedule:* {$whenLine}\n"
                     . "🔗 *Join Live Meeting:* {$meetLink}\n"
-                    . "📅 *Add to Calendar:* {$calUrl}\n\n"
+                    . ($timeMode === 'fixed' ? "📅 *Add to Calendar:* {$calUrl}\n" : "")
+                    . "\n"
                     . ($notes ? "📝 *Note:* {$notes}\n\n" : "")
-                    . "Please click the meeting link at the scheduled time to join live. Looking forward to speaking with you!\n— Team SoftNexa Solutions";
+                    . "Looking forward to speaking with you!\n— Team SoftNexa Solutions";
 
                 $waClientRes = ['ok' => false, 'error' => 'No phone'];
                 if ($cleanPhone !== '') {
@@ -144,24 +162,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $ownerMsg = "📅 *MEETING LINK SENT FROM DASHBOARD*\n"
                     . "👤 *Client:* {$name}" . ($company ? " ({$company})" : "") . "\n"
                     . "📱 *Phone:* {$phone}\n"
-                    . "🗓️ *When:* {$niceDate}, {$niceTime} ({$timezone})\n"
+                    . "🗓️ *When:* {$whenLine}\n"
                     . "🎯 *Topic:* {$topic}\n"
                     . "🔗 *Live Link:* {$meetLink}";
                 send_meta_whatsapp_message('923355556290', $ownerMsg);
 
                 // Auto-send HTML Email to Customer (if email provided) + Admin copy
                 $emailSent = false;
-                $emailSubj = "📅 Live Meeting Confirmed: {$topic} — {$niceDate} at {$niceTime}";
+                $emailSubj = "📅 Live Meeting Link: {$topic} — {$whenLine}";
                 $emailHtml = "<div style='font-family:system-ui,sans-serif;max-width:560px;padding:24px;border:1px solid #e2e8f0;border-radius:14px'>"
-                    . "<h2 style='margin:0 0 12px;color:#0f172a'>Your Online Meeting is Confirmed</h2>"
+                    . "<h2 style='margin:0 0 12px;color:#0f172a'>" . ($timeMode === 'instant' ? 'Your Live Meeting is Ready Now' : ($timeMode === 'flexible' ? 'Your Direct Meeting Link (Flexible Time)' : 'Your Online Meeting is Confirmed')) . "</h2>"
                     . "<p style='color:#475569'>Assalam-o-Alaikum <b>" . e($name) . "</b>,</p>"
-                    . "<p style='color:#475569'>Your live meeting with <b>SoftNexa Solutions</b> is scheduled:</p>"
+                    . "<p style='color:#475569'>Your live meeting with <b>SoftNexa Solutions</b> is ready:</p>"
                     . "<p><b>Topic:</b> " . e($topic) . "<br>"
-                    . "<b>Date &amp; Time:</b> " . e($niceDate . ' at ' . $niceTime . ' (' . $timezone . ')') . "</p>"
+                    . "<b>Schedule:</b> " . e($whenLine) . "</p>"
                     . "<p style='margin:20px 0'><a href='" . e($meetLink) . "' style='display:inline-block;padding:12px 22px;background:#2563eb;color:#fff;text-decoration:none;border-radius:10px;font-weight:700'>🎥 Join Live Meeting</a></p>"
-                    . "<p style='font-size:14px;color:#475569'>Direct Link: <a href='" . e($meetLink) . "'>" . e($meetLink) . "</a><br>"
-                    . "<a href='" . e($calUrl) . "'>📅 Add to Google Calendar</a></p>"
-                    . "<hr style='border:0;border-top:1px solid #e2e8f0;margin:20px 0'>"
+                    . "<p style='font-size:14px;color:#475569'>Direct Link: <a href='" . e($meetLink) . "'>" . e($meetLink) . "</a>"
+                    . ($timeMode === 'fixed' ? "<br><a href='" . e($calUrl) . "'>📅 Add to Google Calendar</a>" : "")
+                    . "</p><hr style='border:0;border-top:1px solid #e2e8f0;margin:20px 0'>"
                     . "<p style='font-size:13px;color:#64748b'>SoftNexa Solutions · WhatsApp: +92 335 5556290</p></div>";
 
                 if ($email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL)) {
@@ -287,12 +305,26 @@ admin_head('meetings.php', 'Google Meetings · ' . ADMIN_TITLE);
         <input type="email" name="email" placeholder="client@example.com">
       </div>
       <div>
-        <label>Meeting Date *</label>
-        <input type="date" name="date" required value="<?= date('Y-m-d') ?>">
+        <label>Time Option *</label>
+        <select name="time_mode" id="sx_time_mode" onchange="var fx=document.getElementById('sx_fixed_wrap');fx.style.opacity=this.value==='fixed'?'1':'.45';">
+          <option value="fixed" selected>📅 Fixed Date &amp; Time (Client told us)</option>
+          <option value="instant">⚡ Live Now / Instant Call (Join Now)</option>
+          <option value="flexible">🕒 Flexible — Client Will Tell Time</option>
+        </select>
       </div>
       <div>
-        <label>Meeting Time *</label>
-        <input type="time" name="time_slot" required value="<?= date('H:i', strtotime('+30 minutes')) ?>">
+        <label>Topic</label>
+        <input type="text" name="topic" value="Live Software Demo — Clinic Patient System">
+      </div>
+    </div>
+    <div id="sx_fixed_wrap" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-top:12px;transition:opacity .15s">
+      <div>
+        <label>Meeting Date</label>
+        <input type="date" name="date" id="sx_m_date" value="<?= date('Y-m-d') ?>">
+      </div>
+      <div>
+        <label>Meeting Time</label>
+        <input type="time" name="time_slot" id="sx_m_time" value="<?= date('H:i', strtotime('+30 minutes')) ?>">
       </div>
       <div>
         <label>Timezone</label>
@@ -304,10 +336,13 @@ admin_head('meetings.php', 'Google Meetings · ' . ADMIN_TITLE);
           <option value="America/New_York">USA Eastern (EST)</option>
         </select>
       </div>
-      <div>
-        <label>Topic</label>
-        <input type="text" name="topic" value="Live Software Demo — Clinic Patient System">
-      </div>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center">
+      <span class="muted" style="font-size:.78rem">Quick pick:</span>
+      <button type="button" class="btn sm" onclick="document.getElementById('sx_time_mode').value='instant';document.getElementById('sx_time_mode').onchange()">⚡ Live Now</button>
+      <button type="button" class="btn sm" onclick="var d=new Date(Date.now()+30*60000);document.getElementById('sx_time_mode').value='fixed';document.getElementById('sx_time_mode').onchange();document.getElementById('sx_m_date').value=d.toISOString().slice(0,10);document.getElementById('sx_m_time').value=d.toTimeString().slice(0,5)">+30 Min</button>
+      <button type="button" class="btn sm" onclick="var d=new Date(Date.now()+60*60000);document.getElementById('sx_time_mode').value='fixed';document.getElementById('sx_time_mode').onchange();document.getElementById('sx_m_date').value=d.toISOString().slice(0,10);document.getElementById('sx_m_time').value=d.toTimeString().slice(0,5)">+1 Hour</button>
+      <button type="button" class="btn sm" onclick="document.getElementById('sx_time_mode').value='flexible';document.getElementById('sx_time_mode').onchange()">🕒 Client Picks Time</button>
     </div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px">
       <div>
