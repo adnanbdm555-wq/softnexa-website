@@ -132,6 +132,51 @@ function init_reels_queue_table() {
             }
             set_setting('seeded_que_5_reels_v1', '1');
         }
+
+        // One-time idempotent queue seed for the 6 New Video Ads (New video Ads folder)
+        if (setting('seeded_new_ads_6_reels_v1', '') !== '1') {
+            $newAds6Reels = [
+                [
+                    'title'   => 'Late Reply = Lost Customer? 24/7 WhatsApp AI Agent | SoftNexa',
+                    'url'     => 'https://softnexasolution.com/assets/reels/videos/softnexa-late-reply-ai-agent-voiceover.mp4',
+                    'caption' => "⏱️ Customer ne message kiya aur aapka reply late ho gaya — woh kisi aur ke paas chala gaya!\n\nAb SoftNexa ka 24/7 WhatsApp AI Agent fauran jawab dega — price, booking aur order confirmation, din ho ya raat.\n\n✅ Instant Roman Urdu & English replies 24/7\n✅ Automatic pricing, appointments & order booking\n✅ Zero missed leads — zyada sales, kam manual effort\n\n🚀 Live demos dekhein: https://softnexasolution.com/demos\n📲 Free demo ke liye abhi WhatsApp karein: +92 335 5556290\n\n#SoftNexa #WhatsAppAI #AIAgent #BusinessAutomation #LeadGeneration #Pakistan #Karachi"
+                ],
+                [
+                    'title'   => 'Cart Bhara Magar Order Nahi Aaya? Fast E-Commerce Store | SoftNexa',
+                    'url'     => 'https://softnexasolution.com/assets/reels/videos/softnexa-ecommerce-cart-voiceover.mp4',
+                    'caption' => "🛒 Cart bhara magar order nahi aaya? Lamba checkout form aur payment ka masla customer ko wapis bhej deta hai!\n\nSoftNexa ke saath apna fast online store shuru karein — product chunein, aasaan payment karein aur parcel raaste mein.\n\n✅ 1-Page ultra-fast checkout (COD, JazzCash, EasyPaisa & Cards)\n✅ Automated courier booking, tracking & WhatsApp alerts\n✅ Abandoned cart recovery se zyada confirmed orders\n\n🚀 Live demos dekhein: https://softnexasolution.com/demos\n📲 Free demo ke liye WhatsApp karein: +92 335 5556290\n\n#SoftNexa #Ecommerce #OnlineStore #PakistaniBrands #D2C #COD #Karachi #Pakistan"
+                ],
+                [
+                    'title'   => 'Leads Roz Aati Hain Magar Follow-Up Reh Jata Hai? | SoftNexa CRM',
+                    'url'     => 'https://softnexasolution.com/assets/reels/videos/softnexa-leads-crm-voiceover.mp4',
+                    'caption' => "📞 Leads roz aati hain magar sale nahi hoti kyunke follow-up reh jata hai?\n\nSoftNexa CRM batata hai kisko kab call karni hai — naye message se le kar final sale tak sab ek pipeline mein.\n\n✅ Auto lead capture from WhatsApp, Facebook & Website\n✅ Smart follow-up reminders & sales team tracking\n✅ Clear conversion reports — ek bhi lead zaya na ho\n\n🚀 Live demos dekhein: https://softnexasolution.com/demos\n📲 Apna free demo aaj hi book karein: +92 335 5556290\n\n#SoftNexa #CRM #SalesAutomation #LeadManagement #BusinessSoftware #Pakistan #Karachi"
+                ],
+                [
+                    'title'   => 'Register Mein 16, Shelf Par 10 – Stock Ka Hisaab | SoftNexa Inventory',
+                    'url'     => 'https://softnexasolution.com/assets/reels/videos/softnexa-stock-ka-hisaab-voiceover.mp4',
+                    'caption' => "📦 Register mein 16, shelf par 10 — baqi stock kahan gaya?\n\nAb barcode scan karein aur har piece ka real-time hisaab rakhein. Maal kam ho to alert pehle mil jaye — SoftNexa Inventory System ke saath.\n\n✅ Barcode scan & live stock in/out tracking\n✅ Low-stock alerts aur supplier purchase orders\n✅ Multi-branch & warehouse control ek hi dashboard par\n\n🚀 Live demos dekhein: https://softnexasolution.com/demos\n📲 Free demo ke liye WhatsApp karein: +92 335 5556290\n\n#SoftNexa #InventorySystem #StockManagement #POS #ERP #RetailPakistan #Karachi"
+                ],
+                [
+                    'title'   => 'Slow Website Se Customer Wapis Chala Gaya? Tez Website | SoftNexa',
+                    'url'     => 'https://softnexasolution.com/assets/reels/videos/softnexa-tez-website-voiceover.mp4',
+                    'caption' => "⚡ Website kholne mein der lagi aur customer wapis chala gaya?\n\nAb click kiya aur khul gayi — tez, mobile-ready, SEO-optimized aur direct WhatsApp button ke saath. Apni business website banwayein SoftNexa se.\n\n✅ Lightning-fast loading & 100% mobile-first design\n✅ Direct WhatsApp & lead capture integration\n✅ Google SEO ready — 2 se 3 hafton mein live\n\n🚀 Live demos dekhein: https://softnexasolution.com/demos\n📲 Free quote ke liye WhatsApp karein: +92 335 5556290\n\n#SoftNexa #WebDevelopment #BusinessWebsite #FastWebsite #DigitalPakistan #Karachi"
+                ],
+                [
+                    'title'   => 'Udhaar Kis Se Lena Hai? Digital Khata & POS | SoftNexa',
+                    'url'     => 'https://softnexasolution.com/assets/reels/videos/softnexa-udhaar-khata-voiceover.mp4',
+                    'caption' => "📒 Udhaar kis se lena hai? Parchi gum aur register mein ghalti — roz ka tension khatam karein!\n\nSoftNexa Digital Khata aur POS par har hisaab bilkul saaf — kis ne diya, kis ka baqi hai, sab ek screen par.\n\n✅ Customer & supplier digital khata with instant ledger\n✅ Automated WhatsApp payment reminders & receipts\n✅ Fast POS billing, daily cashbook & profit reports\n\n🚀 Live demos dekhein: https://softnexasolution.com/demos\n📲 Free demo ke liye WhatsApp karein: +92 335 5556290\n\n#SoftNexa #DigitalKhata #UdhaarKhata #POSSystem #AccountingSoftware #Pakistan #Karachi"
+                ]
+            ];
+            $chkStmt6 = db()->prepare("SELECT id FROM social_reels_queue WHERE title = ? OR video_url = ? LIMIT 1");
+            $insStmt6 = db()->prepare("INSERT INTO social_reels_queue (title, video_url, caption, status) VALUES (?, ?, ?, 'queued')");
+            foreach ($newAds6Reels as $nr) {
+                $chkStmt6->execute([$nr['title'], $nr['url']]);
+                if (!$chkStmt6->fetch()) {
+                    $insStmt6->execute([$nr['title'], $nr['url'], $nr['caption']]);
+                }
+            }
+            set_setting('seeded_new_ads_6_reels_v1', '1');
+        }
     } catch (Exception $e) {
         error_log('init_reels_queue_table error: ' . $e->getMessage());
     }
@@ -910,7 +955,7 @@ function publish_next_auto_reel($forceManual = false, $specificReelId = 0) {
     // 5B. PUBLISH TO TIKTOK (@softnexasolution via Official TikTok Content Posting API v2)
     $ttPublishId = (string)($reel['tt_publish_id'] ?? '');
     if ($ttPublishId === '' && trim((string)setting('tt_access_token', '')) !== '') {
-        $ttRes = tiktok_publish_video($reel['video_url'], $caption, $reel['title']);
+        $ttRes = tiktok_publish_video($reel['video_url'], $fbIgCaption, $reel['title']);
         if (!empty($ttRes['ok'])) {
             $ttPublishId = (string)$ttRes['publish_id'];
             try { db(true)->prepare("UPDATE social_reels_queue SET tt_publish_id = ? WHERE id = ?")->execute([$ttPublishId, $reel['id']]); } catch (Exception $e) {}
@@ -1469,7 +1514,19 @@ if (!defined('SOFTNEXA_REELS_INCLUDED')) {
         }
     }
 
-    $cronRes = publish_next_auto_reel($force);
+    $reqReelId = $force ? (int)($_GET['reel_id'] ?? 0) : 0;
+    $reqVideo  = $force ? trim((string)($_GET['video'] ?? '')) : '';
+    if ($force && $reqReelId <= 0 && $reqVideo !== '') {
+        init_reels_queue_table();
+        $stMatch = db()->prepare("SELECT id FROM social_reels_queue WHERE video_url LIKE ? ORDER BY id DESC LIMIT 1");
+        $stMatch->execute(['%' . basename($reqVideo)]);
+        $mRow = $stMatch->fetch(PDO::FETCH_ASSOC);
+        if ($mRow) {
+            $reqReelId = (int)$mRow['id'];
+        }
+    }
+
+    $cronRes = publish_next_auto_reel($force, $reqReelId);
     // Also auto-backfill 1 older video to LinkedIn Company Page ONLY (zero FB/IG duplicate) when Company Page ID is set
     $liBackfillRes = null;
     $liTargetCfg = trim((string)setting('li_author_urn', ''));
