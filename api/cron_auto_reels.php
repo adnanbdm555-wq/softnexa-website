@@ -177,6 +177,20 @@ function init_reels_queue_table() {
             }
             set_setting('seeded_new_ads_6_reels_v1', '1');
         }
+
+        // One-time idempotent queue seed for Happy New Year 2027 Celebration Video
+        if (setting('seeded_ny2027_reel_v1', '') !== '1') {
+            $nyTitle   = 'Happy New Year 2027! ✨ Build & Automate Your Business | SoftNexa';
+            $nyUrl     = 'https://softnexasolution.com/assets/reels/videos/softnexa-happy-new-year-2027-10s.mp4';
+            $nyCaption = "🎆 Happy New Year 2027 from SoftNexa Solutions! 🎉\n\nNaye saal mein apne business ko manual work se nikaal kar smart software, fast website, E-Commerce aur 24/7 WhatsApp AI Agent par shift karein.\n\nWishing our clients, partners & entrepreneurs across Pakistan, UAE, UK & USA a breakthrough 2027 filled with growth and success! 🚀\n\n🌐 Explore 54 Live Demos: https://softnexasolution.com/demos\n📲 Apna 2027 project shuru karne ke liye WhatsApp karein: +92 335 5556290\n\n#HappyNewYear2027 #NewYear2027 #SoftNexa #SoftNexaSolutions #BusinessGrowth #AIAutomation #Pakistan #Karachi #UAE";
+            $chkNy = db()->prepare("SELECT id FROM social_reels_queue WHERE title = ? OR video_url = ? LIMIT 1");
+            $chkNy->execute([$nyTitle, $nyUrl]);
+            if (!$chkNy->fetch()) {
+                db()->prepare("INSERT INTO social_reels_queue (title, video_url, caption, status) VALUES (?, ?, ?, 'queued')")
+                    ->execute([$nyTitle, $nyUrl, $nyCaption]);
+            }
+            set_setting('seeded_ny2027_reel_v1', '1');
+        }
     } catch (Exception $e) {
         error_log('init_reels_queue_table error: ' . $e->getMessage());
     }

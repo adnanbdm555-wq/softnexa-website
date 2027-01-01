@@ -9583,5 +9583,62 @@ render();
 
 })();
 </script>
+<!-- Happy New Year 2027 Centered Video Popup -->
+<style>
+#sxNy2027Overlay{position:fixed;inset:0;z-index:999999;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(4,9,26,.78);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);animation:sxNyFade .35s ease}
+#sxNy2027Overlay.sx-open{display:flex}
+@keyframes sxNyFade{from{opacity:0}to{opacity:1}}
+#sxNy2027Card{position:relative;width:100%;max-width:460px;background:linear-gradient(160deg,#081433 0%,#0b1b42 100%);border:1px solid rgba(96,165,250,.38);border-radius:20px;box-shadow:0 28px 80px rgba(0,0,0,.65),0 0 40px rgba(59,130,246,.22);overflow:hidden;color:#fff;font-family:inherit;transform:scale(.96);animation:sxNyPop .35s cubic-bezier(.16,1,.3,1) forwards}
+@keyframes sxNyPop{to{transform:scale(1)}}
+#sxNy2027Head{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid rgba(255,255,255,.1)}
+#sxNy2027Badge{display:inline-flex;align-items:center;gap:7px;font-size:.9rem;font-weight:700;letter-spacing:.01em;color:#e0f2fe}
+#sxNy2027Close{width:34px;height:34px;border-radius:50%;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.08);color:#fff;font-size:20px;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;transition:background .2s,transform .2s}
+#sxNy2027Close:hover{background:rgba(239,68,68,.85);transform:scale(1.06)}
+#sxNy2027VidWrap{position:relative;background:#030816;aspect-ratio:1/1;max-height:70vh;width:100%}
+#sxNy2027Vid{width:100%;height:100%;display:block;object-fit:contain;background:#030816}
+#sxNy2027Foot{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;font-size:.82rem;color:#cbd5e1;background:rgba(2,6,23,.45)}
+#sxNy2027Cta{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:999px;background:linear-gradient(135deg,#2563eb,#38bdf8);color:#fff;font-weight:700;font-size:.8rem;text-decoration:none;white-space:nowrap;box-shadow:0 6px 18px rgba(37,99,235,.4)}
+#sxNy2027Cta:hover{filter:brightness(1.08)}
+@media(max-width:520px){#sxNy2027Card{max-width:94vw;border-radius:16px}#sxNy2027Foot{flex-direction:column;align-items:stretch;text-align:center}#sxNy2027Cta{justify-content:center}}
+</style>
+<div id="sxNy2027Overlay" role="dialog" aria-modal="true" aria-label="Happy New Year 2027 from SoftNexa Solutions">
+  <div id="sxNy2027Card">
+    <div id="sxNy2027Head">
+      <span id="sxNy2027Badge">🎆 Happy New Year 2027 — SoftNexa Solutions</span>
+      <button type="button" id="sxNy2027Close" aria-label="Close popup">&times;</button>
+    </div>
+    <div id="sxNy2027VidWrap">
+      <video id="sxNy2027Vid" src="/assets/reels/videos/softnexa-happy-new-year-2027-10s.mp4" playsinline autoplay muted loop controls preload="auto"></video>
+    </div>
+    <div id="sxNy2027Foot">
+      <span>Wishing you a breakthrough 2027! 🚀</span>
+      <a id="sxNy2027Cta" href="https://wa.me/923355556290?text=Happy%20New%20Year%202027%20SoftNexa!%20I%20want%20to%20start%20a%20project" target="_blank" rel="noopener">Start Your 2027 Project ↗</a>
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+  var ov = document.getElementById('sxNy2027Overlay');
+  var btn = document.getElementById('sxNy2027Close');
+  var vid = document.getElementById('sxNy2027Vid');
+  if(!ov || !btn || !vid) return;
+  function closeNy(){
+    ov.classList.remove('sx-open');
+    try { vid.pause(); } catch(e){}
+    try { sessionStorage.setItem('sx_ny2027_dismissed', '1'); } catch(e){}
+  }
+  btn.addEventListener('click', closeNy);
+  ov.addEventListener('click', function(e){ if(e.target === ov) closeNy(); });
+  document.addEventListener('keydown', function(e){ if(e.key === 'Escape' && ov.classList.contains('sx-open')) closeNy(); });
+  var dismissed = false;
+  try { dismissed = sessionStorage.getItem('sx_ny2027_dismissed') === '1'; } catch(e){}
+  if(!dismissed){
+    setTimeout(function(){
+      ov.classList.add('sx-open');
+      try { vid.muted = true; var p = vid.play(); if(p && p.catch) p.catch(function(){}); } catch(e){}
+    }, 600);
+  }
+})();
+</script>
 </body>
 </html>
