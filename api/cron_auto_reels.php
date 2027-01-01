@@ -1063,6 +1063,40 @@ function tiktok_refresh_access_token() {
     return ['ok' => false, 'error' => (string)($res['json']['error_description'] ?? $res['json']['message'] ?? 'Token refresh failed')];
 }
 
+function tiktok_upload_file_chunks($uploadUrl, $videoBytes, $chunkSize, $totalChunks) {
+    $videoSize = strlen($videoBytes);
+    for ($i = 0; $i < $totalChunks; $i++) {
+        $start = $i * $chunkSize;
+        $end   = ($i === $totalChunks - 1) ? ($videoSize - 1) : ($start + $chunkSize - 1);
+        $chunk = substr($videoBytes, $start, ($end - $start) + 1);
+        $len   = strlen($chunk);
+
+        $ch = curl_init($uploadUrl);
+        curl_setopt_array($ch, [
+            CURLOPT_CUSTOMREQUEST  => 'PUT',
+            CURLOPT_POSTFIELDS     => $chunk,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT        => 120,
+            CURLOPT_SSL_VERIFYPEER => false,
+            CURLOPT_SSL_VERIFYHOST => false,
+            CURLOPT_HTTPHEADER     => [
+                'Content-Type: video/mp4',
+                'Content-Length: ' . $len,
+                "Content-Range: bytes {$start}-{$end}/{$videoSize}"
+            ]
+        ]);
+        $raw  = curl_exec($ch);
+        $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $err  = curl_error($ch);
+        curl_close($ch);
+
+        if ($code < 200 || $code >= 300) {
+            return ['ok' => false, 'error' => "TikTok chunk upload failed (HTTP {$code}): " . ($err ?: substr((string)$raw, 0, 200))];
+        }
+    }
+    return ['ok' => true];
+}
+
 function tiktok_publish_video($videoUrl, $caption, $title = '') {
     $accessToken = trim((string)setting('tt_access_token', ''));
     if ($accessToken === '') {
@@ -1074,12 +1108,41 @@ function tiktok_publish_video($videoUrl, $caption, $title = '') {
         $cleanTitle = mb_substr($cleanTitle, 0, 2097) . '...';
     }
 
-    $tryPost = function ($token, $mode, $privLevel) use ($videoUrl, $cleanTitle) {
+    // Prefer direct FILE_UPLOAD from local server disk (no TikTok URL ownership verification required)
+    $videoBytes  = '';
+    $chunkSize   = 0;
+    $totalChunks = 1;
+    $vidData     = load_reel_video_bytes($videoUrl);
+    if (!empty($vidData['ok']) && !empty($vidData['bytes'])) {
+        $videoBytes = (string)$vidData['bytes'];
+        $videoSize  = strlen($videoBytes);
+        if ($videoSize <= 64 * 1024 * 1024) {
+            $chunkSize   = $videoSize;
+            $totalChunks = 1;
+        } else {
+            $chunkSize   = 10 * 1024 * 1024;
+            $totalChunks = max(1, (int)floor($videoSize / $chunkSize));
+        }
+    }
+    $useFileUpload = ($videoBytes !== '');
+
+    $tryPost = function ($token, $mode, $privLevel) use ($videoUrl, $cleanTitle, $useFileUpload, $videoBytes, $chunkSize, $totalChunks) {
         $endpoint = ($mode === 'inbox')
             ? 'https://open.tiktokapis.com/v2/post/publish/inbox/video/init/'
             : 'https://open.tiktokapis.com/v2/post/publish/video/init/';
+        $sourceInfo = $useFileUpload
+            ? [
+                'source'            => 'FILE_UPLOAD',
+                'video_size'        => strlen($videoBytes),
+                'chunk_size'        => $chunkSize,
+                'total_chunk_count' => $totalChunks
+            ]
+            : [
+                'source'    => 'PULL_FROM_URL',
+                'video_url' => $videoUrl
+            ];
         $payload = ($mode === 'inbox')
-            ? ['source_info' => ['source' => 'PULL_FROM_URL', 'video_url' => $videoUrl]]
+            ? ['source_info' => $sourceInfo]
             : [
                 'post_info' => [
                     'title'                    => $cleanTitle,
@@ -1089,15 +1152,28 @@ function tiktok_publish_video($videoUrl, $caption, $title = '') {
                     'disable_stitch'           => false,
                     'video_cover_timestamp_ms' => 1000
                 ],
-                'source_info' => [
-                    'source'    => 'PULL_FROM_URL',
-                    'video_url' => $videoUrl
-                ]
+                'source_info' => $sourceInfo
             ];
         return tiktok_http_request($endpoint, 'POST', json_encode($payload), [
             'Authorization: Bearer ' . $token,
             'Content-Type: application/json; charset=UTF-8'
         ], 40);
+    };
+
+    $finalizeInit = function ($res, $modeLabel) use ($useFileUpload, $videoBytes, $chunkSize, $totalChunks) {
+        $pid       = (string)($res['json']['data']['publish_id'] ?? '');
+        $uploadUrl = (string)($res['json']['data']['upload_url'] ?? '');
+        if ($pid === '') return null;
+        if ($useFileUpload) {
+            if ($uploadUrl === '') {
+                return ['ok' => false, 'error' => 'TikTok init did not return upload_url'];
+            }
+            $up = tiktok_upload_file_chunks($uploadUrl, $videoBytes, $chunkSize, $totalChunks);
+            if (empty($up['ok'])) {
+                return $up;
+            }
+        }
+        return ['ok' => true, 'publish_id' => $pid, 'mode' => $modeLabel . ($useFileUpload ? '/FILE_UPLOAD' : '/PULL_FROM_URL')];
     };
 
     $res = $tryPost($accessToken, 'direct', $privacy);
@@ -1114,19 +1190,19 @@ function tiktok_publish_video($videoUrl, $caption, $title = '') {
     // If TikTok app is unaudited (sandbox/dev mode), gracefully fall back to SELF_ONLY or Creator Inbox Draft
     if (empty($res['json']['data']['publish_id']) && ($errCode === 'unaudited_client_can_only_post_to_private_accounts' || $errCode === 'scope_not_authorized')) {
         $res2 = $tryPost($accessToken, 'direct', 'SELF_ONLY');
-        if (!empty($res2['json']['data']['publish_id'])) {
-            return ['ok' => true, 'publish_id' => (string)$res2['json']['data']['publish_id'], 'mode' => 'SELF_ONLY'];
-        }
+        $fin2 = $finalizeInit($res2, 'SELF_ONLY');
+        if ($fin2 !== null) return $fin2;
+
         $res3 = $tryPost($accessToken, 'inbox', 'SELF_ONLY');
-        if (!empty($res3['json']['data']['publish_id'])) {
-            return ['ok' => true, 'publish_id' => (string)$res3['json']['data']['publish_id'], 'mode' => 'inbox_draft'];
-        }
+        $fin3 = $finalizeInit($res3, 'inbox_draft');
+        if ($fin3 !== null) return $fin3;
+
         $res = $res2;
     }
 
-    if (!empty($res['json']['data']['publish_id'])) {
-        return ['ok' => true, 'publish_id' => (string)$res['json']['data']['publish_id'], 'mode' => $privacy];
-    }
+    $fin = $finalizeInit($res, $privacy);
+    if ($fin !== null) return $fin;
+
     $errMsg = (string)($res['json']['error']['message'] ?? $res['json']['error']['code'] ?? $res['curl_error'] ?? ('HTTP ' . $res['code']));
     return ['ok' => false, 'error' => $errMsg];
 }
@@ -1503,6 +1579,16 @@ if (!defined('SOFTNEXA_REELS_INCLUDED')) {
     try {
         set_setting('auto_reels_last_cron_ping', date('Y-m-d H:i:s') . ' (' . $pingTag . ')');
     } catch (Exception $e) {}
+
+    // Direct TikTok-only publish mode (?mode=tiktok_only&reel_id=46)
+    if ($reqMode === 'tiktok_only') {
+        $ttRid = (int)($_GET['reel_id'] ?? 0);
+        $ttOnlyRes = publish_reel_tiktok_only($ttRid);
+        if (!$isAsync) {
+            echo json_encode($ttOnlyRes, JSON_UNESCAPED_UNICODE) . "\n";
+        }
+        exit;
+    }
 
     // If triggered by built-in auto-scheduler or hourly schedule mode, check & lock due slot first
     if ($reqSlot !== '' || $reqMode === 'schedule') {
