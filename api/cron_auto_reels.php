@@ -1097,12 +1097,39 @@ function tiktok_upload_file_chunks($uploadUrl, $videoBytes, $chunkSize, $totalCh
     return ['ok' => true];
 }
 
-function tiktok_publish_video($videoUrl, $caption, $title = '') {
+function tiktok_fetch_user_info($accessToken) {
+    $accessToken = trim((string)$accessToken);
+    if ($accessToken === '') return ['ok' => false, 'error' => 'Empty token'];
+    $res = tiktok_http_request('https://open.tiktokapis.com/v2/user/info/?fields=open_id,display_name,avatar_url', 'GET', null, [
+        'Authorization: Bearer ' . $accessToken
+    ], 15);
+    $u = $res['json']['data']['user'] ?? null;
+    if (is_array($u) && (!empty($u['display_name']) || !empty($u['open_id']))) {
+        return [
+            'ok'           => true,
+            'open_id'      => (string)($u['open_id'] ?? ''),
+            'display_name' => (string)($u['display_name'] ?? ''),
+            'avatar_url'   => (string)($u['avatar_url'] ?? '')
+        ];
+    }
+    return ['ok' => false, 'error' => (string)($res['json']['error']['message'] ?? 'User info fetch failed')];
+}
+
+function tiktok_publish_video($videoUrl, $caption, $title = '', $opts = []) {
     $accessToken = trim((string)setting('tt_access_token', ''));
     if ($accessToken === '') {
         return ['ok' => false, 'skipped' => true, 'error' => 'TikTok Access Token not configured'];
     }
-    $privacy = trim((string)setting('tt_privacy_level', 'PUBLIC_TO_EVERYONE')) ?: 'PUBLIC_TO_EVERYONE';
+    $privacy = trim((string)($opts['privacy_level'] ?? setting('tt_privacy_level', 'PUBLIC_TO_EVERYONE'))) ?: 'PUBLIC_TO_EVERYONE';
+    $allowedPriv = ['PUBLIC_TO_EVERYONE', 'MUTUAL_FOLLOW_FRIENDS', 'FOLLOWER_OF_CREATOR', 'SELF_ONLY'];
+    if (!in_array($privacy, $allowedPriv, true)) {
+        $privacy = 'SELF_ONLY';
+    }
+    $postMode       = (($opts['post_mode'] ?? 'direct') === 'inbox') ? 'inbox' : 'direct';
+    $disableComment = isset($opts['disable_comment']) ? (bool)$opts['disable_comment'] : false;
+    $disableDuet    = isset($opts['disable_duet'])    ? (bool)$opts['disable_duet']    : false;
+    $disableStitch  = isset($opts['disable_stitch'])  ? (bool)$opts['disable_stitch']  : false;
+
     $cleanTitle = trim(preg_replace('/\s+/', ' ', (string)($caption !== '' ? $caption : $title)));
     if (mb_strlen($cleanTitle) > 2100) {
         $cleanTitle = mb_substr($cleanTitle, 0, 2097) . '...';
@@ -1126,7 +1153,7 @@ function tiktok_publish_video($videoUrl, $caption, $title = '') {
     }
     $useFileUpload = ($videoBytes !== '');
 
-    $tryPost = function ($token, $mode, $privLevel) use ($videoUrl, $cleanTitle, $useFileUpload, $videoBytes, $chunkSize, $totalChunks) {
+    $tryPost = function ($token, $mode, $privLevel) use ($videoUrl, $cleanTitle, $useFileUpload, $videoBytes, $chunkSize, $totalChunks, $disableComment, $disableDuet, $disableStitch) {
         $endpoint = ($mode === 'inbox')
             ? 'https://open.tiktokapis.com/v2/post/publish/inbox/video/init/'
             : 'https://open.tiktokapis.com/v2/post/publish/video/init/';
@@ -1147,9 +1174,9 @@ function tiktok_publish_video($videoUrl, $caption, $title = '') {
                 'post_info' => [
                     'title'                    => $cleanTitle,
                     'privacy_level'            => $privLevel,
-                    'disable_duet'             => false,
-                    'disable_comment'          => false,
-                    'disable_stitch'           => false,
+                    'disable_duet'             => $disableDuet,
+                    'disable_comment'          => $disableComment,
+                    'disable_stitch'           => $disableStitch,
                     'video_cover_timestamp_ms' => 1000
                 ],
                 'source_info' => $sourceInfo
@@ -1176,38 +1203,37 @@ function tiktok_publish_video($videoUrl, $caption, $title = '') {
         return ['ok' => true, 'publish_id' => $pid, 'mode' => $modeLabel . ($useFileUpload ? '/FILE_UPLOAD' : '/PULL_FROM_URL')];
     };
 
-    $res = $tryPost($accessToken, 'direct', $privacy);
+    $res = $tryPost($accessToken, $postMode, $privacy);
     // Auto-refresh expired token once if refresh_token is saved
     $errCode = (string)($res['json']['error']['code'] ?? '');
     if ($res['code'] === 401 || $errCode === 'access_token_invalid') {
         $ref = tiktok_refresh_access_token();
         if (!empty($ref['ok'])) {
             $accessToken = $ref['access_token'];
-            $res = $tryPost($accessToken, 'direct', $privacy);
+            $res = $tryPost($accessToken, $postMode, $privacy);
             $errCode = (string)($res['json']['error']['code'] ?? '');
         }
     }
     // If TikTok app is unaudited (sandbox/dev mode), gracefully fall back to SELF_ONLY or Creator Inbox Draft
     if (empty($res['json']['data']['publish_id']) && ($errCode === 'unaudited_client_can_only_post_to_private_accounts' || $errCode === 'scope_not_authorized')) {
-        $res2 = $tryPost($accessToken, 'direct', 'SELF_ONLY');
-        $fin2 = $finalizeInit($res2, 'SELF_ONLY');
-        if ($fin2 !== null) return $fin2;
-
+        if ($postMode === 'direct') {
+            $res2 = $tryPost($accessToken, 'direct', 'SELF_ONLY');
+            $fin2 = $finalizeInit($res2, 'SELF_ONLY');
+            if ($fin2 !== null) return $fin2;
+        }
         $res3 = $tryPost($accessToken, 'inbox', 'SELF_ONLY');
         $fin3 = $finalizeInit($res3, 'inbox_draft');
         if ($fin3 !== null) return $fin3;
-
-        $res = $res2;
     }
 
-    $fin = $finalizeInit($res, $privacy);
+    $fin = $finalizeInit($res, ($postMode === 'inbox') ? 'inbox_draft' : $privacy);
     if ($fin !== null) return $fin;
 
     $errMsg = (string)($res['json']['error']['message'] ?? $res['json']['error']['code'] ?? $res['curl_error'] ?? ('HTTP ' . $res['code']));
     return ['ok' => false, 'error' => $errMsg];
 }
 
-function publish_reel_tiktok_only($reelId) {
+function publish_reel_tiktok_only($reelId, $opts = []) {
     @ignore_user_abort(true);
     @set_time_limit(120);
     init_reels_queue_table();
@@ -1216,8 +1242,9 @@ function publish_reel_tiktok_only($reelId) {
     $reel = $st->fetch(PDO::FETCH_ASSOC);
     if (!$reel) return ['ok' => false, 'message' => 'Reel not found in queue.'];
 
-    $caption = trim((string)$reel['caption']) ?: (string)$reel['title'];
-    $ttRes = tiktok_publish_video($reel['video_url'], $caption, $reel['title']);
+    $customCap = isset($opts['caption']) ? trim((string)$opts['caption']) : '';
+    $caption   = $customCap !== '' ? $customCap : (trim((string)$reel['caption']) ?: (string)$reel['title']);
+    $ttRes     = tiktok_publish_video($reel['video_url'], $caption, $reel['title'], $opts);
     if (!empty($ttRes['ok'])) {
         $pid = (string)$ttRes['publish_id'];
         db(true)->prepare("UPDATE social_reels_queue SET tt_publish_id = ?, last_error = '' WHERE id = ?")->execute([$pid, $reel['id']]);

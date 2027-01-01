@@ -356,6 +356,8 @@ $ttAccessToken  = trim((string)setting('tt_access_token', ''));
 $ttRefreshToken = trim((string)setting('tt_refresh_token', ''));
 $ttPrivacy      = trim((string)setting('tt_privacy_level', 'PUBLIC_TO_EVERYONE')) ?: 'PUBLIC_TO_EVERYONE';
 $ttHandle       = trim((string)setting('tt_handle', 'softnexasolution')) ?: 'softnexasolution';
+$ttDisplayName  = trim((string)setting('tt_display_name', ''));
+$ttAvatarUrl    = trim((string)setting('tt_avatar_url', ''));
 
 // Handle TikTok 1-Click OAuth Callback (?tt_oauth=callback&code=...)
 if (($_GET['tt_oauth'] ?? '') === 'callback') {
@@ -383,7 +385,20 @@ if (($_GET['tt_oauth'] ?? '') === 'callback') {
                 $ttRefreshToken = trim((string)$tokRes['json']['refresh_token']);
                 set_setting('tt_refresh_token', $ttRefreshToken);
             }
-            $runNotice = '🎵 TikTok Connected Successfully (@' . $ttHandle . ')! Daily Auto-Reels will now auto-publish to TikTok too.';
+            // Fetch TikTok profile info via Login Kit user.info.basic scope
+            $uInfo = tiktok_fetch_user_info($ttAccessToken);
+            if (!empty($uInfo['ok'])) {
+                if (!empty($uInfo['display_name'])) {
+                    $ttDisplayName = $uInfo['display_name'];
+                    set_setting('tt_display_name', $ttDisplayName);
+                }
+                if (!empty($uInfo['avatar_url'])) {
+                    $ttAvatarUrl = $uInfo['avatar_url'];
+                    set_setting('tt_avatar_url', $ttAvatarUrl);
+                }
+            }
+            $whoTt = $ttDisplayName !== '' ? ($ttDisplayName . ' / @' . $ttHandle) : ('@' . $ttHandle);
+            $runNotice = '🎵 TikTok Connected Successfully (' . $whoTt . ')! Daily Auto-Reels will now auto-publish to TikTok too.';
         } else {
             $runError = 'TikTok Token Exchange Failed: ' . ($tokRes['json']['error_description'] ?? $tokRes['json']['message'] ?? $tokRes['raw'] ?? 'Unknown error');
         }
@@ -1138,11 +1153,23 @@ RULES:
         }
     } elseif ($action === 'publish_tt_only') {
         $rid = (int)($_POST['reel_id'] ?? 0);
-        $ttOnlyRes = publish_reel_tiktok_only($rid);
-        if (!empty($ttOnlyRes['ok'])) {
-            $runNotice = $ttOnlyRes['message'];
+        if (empty($_POST['tt_confirm_publish'])) {
+            $runError = '⚠️ Please review TikTok posting settings and check the confirmation box before publishing.';
         } else {
-            $runError = $ttOnlyRes['message'];
+            $ttOpts = [
+                'caption'         => trim((string)($_POST['tt_caption'] ?? '')),
+                'privacy_level'   => trim((string)($_POST['tt_privacy_level'] ?? 'SELF_ONLY')),
+                'post_mode'       => trim((string)($_POST['tt_post_mode'] ?? 'direct')),
+                'disable_comment' => empty($_POST['tt_allow_comment']),
+                'disable_duet'    => empty($_POST['tt_allow_duet']),
+                'disable_stitch'  => empty($_POST['tt_allow_stitch']),
+            ];
+            $ttOnlyRes = publish_reel_tiktok_only($rid, $ttOpts);
+            if (!empty($ttOnlyRes['ok'])) {
+                $runNotice = $ttOnlyRes['message'];
+            } else {
+                $runError = $ttOnlyRes['message'];
+            }
         }
     } elseif ($action === 'requeue_reel') {
         $rid = (int)($_POST['reel_id'] ?? 0);
@@ -1985,13 +2012,11 @@ try {
                   <button type="submit" class="btn sm" style="padding:3px 8px;font-size:.72rem;background:#0A66C2;color:#fff;border:0"><?= $liIsCompanyPage ? '🏢 Post LI Page' : '💼 Post LI' ?></button>
                 </form>
               <?php endif; ?>
-              <?php if (empty($rq['tt_publish_id']) && $ttAccessToken !== ''): ?>
-                <form method="post" style="display:inline">
-                  <input type="hidden" name="csrf" value="<?= e(csrf()) ?>">
-                  <input type="hidden" name="action" value="publish_tt_only">
-                  <input type="hidden" name="reel_id" value="<?= (int)$rq['id'] ?>">
-                  <button type="submit" class="btn sm" style="padding:3px 8px;font-size:.72rem;background:#0E0C24;color:#fff;border:0">🎵 Post TikTok</button>
-                </form>
+              <?php if ($ttAccessToken !== ''): ?>
+                <button type="button" class="btn sm" style="padding:3px 8px;font-size:.72rem;background:#0E0C24;color:#fff;border:0"
+                  onclick="openTikTokPublishModal(<?= (int)$rq['id'] ?>, <?= htmlspecialchars(json_encode((string)$rq['title']), ENT_QUOTES, 'UTF-8') ?>, <?= htmlspecialchars(json_encode((string)($rq['caption'] ?: $rq['title'])), ENT_QUOTES, 'UTF-8') ?>, <?= htmlspecialchars(json_encode((string)$rq['video_url']), ENT_QUOTES, 'UTF-8') ?>)">
+                  🎵 <?= empty($rq['tt_publish_id']) ? 'Post TikTok' : 'Re-Post TikTok' ?>
+                </button>
               <?php endif; ?>
               <form method="post" style="display:inline">
                 <input type="hidden" name="csrf" value="<?= e(csrf()) ?>">
@@ -2933,4 +2958,122 @@ function generateAnimatedReelVideo() {
 
 // Auto-render poster on page load
 window.addEventListener('DOMContentLoaded', renderSoftNexaPoster);
+</script>
+
+<!-- TikTok User-Controlled Posting Settings & Confirmation Modal (TikTok UX Guidelines Compliant) -->
+<div id="ttPublishModal" style="display:none;position:fixed;inset:0;z-index:99999;background:rgba(14,12,36,.72);backdrop-filter:blur(6px);align-items:center;justify-content:center;padding:16px">
+  <div style="width:100%;max-width:540px;max-height:92vh;overflow-y:auto;background:#fff;color:#0f172a;border-radius:16px;box-shadow:0 24px 64px rgba(0,0,0,.35);border:1px solid #e2e8f0">
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid #e2e8f0;background:#0E0C24;color:#fff;border-radius:15px 15px 0 0">
+      <div style="display:flex;align-items:center;gap:10px">
+        <?php if ($ttAvatarUrl !== ''): ?>
+          <img src="<?= e($ttAvatarUrl) ?>" alt="TikTok Creator" style="width:32px;height:32px;border-radius:50%;object-fit:cover;border:2px solid #25f4ee">
+        <?php endif; ?>
+        <div>
+          <div style="font-weight:800;font-size:.95rem">🎵 Publish Video to TikTok</div>
+          <div style="font-size:.75rem;color:#cbd5e1">Posting as: <strong><?= e($ttDisplayName !== '' ? ($ttDisplayName . ' (@' . $ttHandle . ')') : ('@' . $ttHandle)) ?></strong></div>
+        </div>
+      </div>
+      <button type="button" onclick="closeTikTokPublishModal()" style="background:rgba(255,255,255,.15);border:0;color:#fff;width:30px;height:30px;border-radius:50%;font-size:18px;cursor:pointer">&times;</button>
+    </div>
+
+    <form method="post" id="ttPublishForm" style="padding:16px 18px;display:flex;flex-direction:column;gap:12px">
+      <input type="hidden" name="csrf" value="<?= e(csrf()) ?>">
+      <input type="hidden" name="action" value="publish_tt_only">
+      <input type="hidden" name="reel_id" id="ttModalReelId" value="">
+
+      <div style="display:flex;gap:12px;align-items:flex-start;background:#f8fafc;padding:10px;border-radius:10px;border:1px solid #e2e8f0">
+        <video id="ttModalPreview" controls playsinline muted style="width:92px;height:92px;border-radius:8px;background:#000;object-fit:cover;flex-shrink:0"></video>
+        <div style="flex:1;min-width:0">
+          <div style="font-size:.75rem;color:#64748b;font-weight:600;text-transform:uppercase">Selected Video</div>
+          <div id="ttModalTitle" style="font-weight:700;font-size:.88rem;color:#0f172a;margin-top:2px"></div>
+          <div style="font-size:.74rem;color:#059669;margin-top:4px">Upload method: Direct <code>FILE_UPLOAD</code> (TikTok Content Posting API v2)</div>
+        </div>
+      </div>
+
+      <div>
+        <label style="display:block;font-size:.8rem;font-weight:700;margin-bottom:4px">Caption / Video Title</label>
+        <textarea name="tt_caption" id="ttModalCaption" rows="3" required style="width:100%;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:.82rem;font-family:inherit;resize:vertical"></textarea>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+        <div>
+          <label style="display:block;font-size:.8rem;font-weight:700;margin-bottom:4px">Publish Mode <span style="color:#ef4444">*</span></label>
+          <select name="tt_post_mode" id="ttModalMode" onchange="updateTikTokSubmitState()" style="width:100%;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:.82rem">
+            <option value="direct">Direct Post (video.publish)</option>
+            <option value="inbox">Send to Creator Inbox Draft (video.upload)</option>
+          </select>
+        </div>
+        <div>
+          <label style="display:block;font-size:.8rem;font-weight:700;margin-bottom:4px">Who can view this video? <span style="color:#ef4444">*</span></label>
+          <select name="tt_privacy_level" id="ttModalPrivacy" required onchange="updateTikTokSubmitState()" style="width:100%;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:.82rem">
+            <option value="">-- Select Privacy Level --</option>
+            <option value="SELF_ONLY">Only Me (Private / Sandbox)</option>
+            <option value="PUBLIC_TO_EVERYONE">Public (Everyone)</option>
+            <option value="MUTUAL_FOLLOW_FRIENDS">Friends (Mutual Followers)</option>
+            <option value="FOLLOWER_OF_CREATOR">Followers</option>
+          </select>
+        </div>
+      </div>
+
+      <div style="background:#f8fafc;padding:10px 12px;border-radius:10px;border:1px solid #e2e8f0">
+        <div style="font-size:.78rem;font-weight:700;margin-bottom:6px">Allow users to (Interaction Settings):</div>
+        <div style="display:flex;gap:16px;flex-wrap:wrap;font-size:.82rem">
+          <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer">
+            <input type="checkbox" name="tt_allow_comment" value="1"> Comment
+          </label>
+          <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer">
+            <input type="checkbox" name="tt_allow_duet" value="1"> Duet
+          </label>
+          <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer">
+            <input type="checkbox" name="tt_allow_stitch" value="1"> Stitch
+          </label>
+        </div>
+      </div>
+
+      <label style="display:flex;align-items:flex-start;gap:8px;font-size:.78rem;color:#334155;background:#fefce8;border:1px solid #fde047;padding:10px 12px;border-radius:10px;cursor:pointer">
+        <input type="checkbox" name="tt_confirm_publish" id="ttModalConfirm" value="1" required onchange="updateTikTokSubmitState()" style="margin-top:2px">
+        <span>By posting, you agree to <a href="https://www.tiktok.com/legal/page/global/music-usage-confirmation/en" target="_blank" rel="noopener" style="color:#2563eb;text-decoration:underline">TikTok's Music Usage Confirmation</a> and confirm publishing/uploading this video to your connected TikTok account.</span>
+      </label>
+
+      <div style="display:flex;justify-content:flex-end;gap:10px;padding-top:4px">
+        <button type="button" onclick="closeTikTokPublishModal()" class="btn" style="padding:8px 14px;font-size:.82rem;background:#e2e8f0;color:#0f172a;border:0">Cancel</button>
+        <button type="submit" id="ttModalSubmitBtn" disabled class="btn" style="padding:8px 16px;font-size:.82rem;background:#0E0C24;color:#fff;border:0;font-weight:700;opacity:.5;cursor:not-allowed">🎵 Confirm &amp; Publish to TikTok</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+function openTikTokPublishModal(reelId, title, caption, videoUrl) {
+  var m = document.getElementById('ttPublishModal');
+  if (!m) return;
+  document.getElementById('ttModalReelId').value = reelId;
+  document.getElementById('ttModalTitle').textContent = title || 'TikTok Video';
+  document.getElementById('ttModalCaption').value = caption || title || '';
+  var v = document.getElementById('ttModalPreview');
+  if (v) { v.src = videoUrl || ''; try { v.load(); } catch(e){} }
+  document.getElementById('ttModalPrivacy').value = '';
+  document.getElementById('ttModalConfirm').checked = false;
+  updateTikTokSubmitState();
+  m.style.display = 'flex';
+}
+function closeTikTokPublishModal() {
+  var m = document.getElementById('ttPublishModal');
+  if (m) m.style.display = 'none';
+  var v = document.getElementById('ttModalPreview');
+  if (v) { try { v.pause(); } catch(e){} }
+}
+function updateTikTokSubmitState() {
+  var priv = document.getElementById('ttModalPrivacy').value;
+  var conf = document.getElementById('ttModalConfirm').checked;
+  var btn  = document.getElementById('ttModalSubmitBtn');
+  var ready = (priv !== '' && conf);
+  btn.disabled = !ready;
+  btn.style.opacity = ready ? '1' : '.5';
+  btn.style.cursor = ready ? 'pointer' : 'not-allowed';
+}
+document.getElementById('ttPublishForm').addEventListener('submit', function() {
+  var btn = document.getElementById('ttModalSubmitBtn');
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Uploading to TikTok...'; }
+});
 </script>
