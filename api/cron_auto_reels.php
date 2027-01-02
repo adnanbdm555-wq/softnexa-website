@@ -191,6 +191,31 @@ function init_reels_queue_table() {
             }
             set_setting('seeded_ny2027_reel_v1', '1');
         }
+
+        // One-time idempotent queue seed for the 2 High-Ticket Sector Videos (2 videos folder)
+        if (setting('seeded_2_videos_sectors_v1', '') !== '1') {
+            $twoSectorReels = [
+                [
+                    'title'   => 'Register & Excel Chhodein – Poora Business Ek Software Mein (4 Sectors) | SoftNexa',
+                    'url'     => 'https://softnexasolution.com/assets/reels/videos/softnexa-business-software-4-sectors-voiceover.mp4',
+                    'caption' => "🏢 Register aur Excel chhodein — poora business ek hi custom software mein chalayein!\n\nSoftNexa Solutions aap ki industry ke mutabiq complete digital system 2–3 hafton mein tayyar karta hai:\n\n✅ Clinics: Appointments, patients aur fees sab ek screen par\n✅ Real Estate: Units booking aur kishton (installments) ka poora hisaab\n✅ Dukaan / Wholesale: Bill, stock aur online orders ek saath\n✅ Travel, Umrah & Visa Agency: Passengers, documents aur payments tracking\n\n🚀 54 Live Demos dekhein: https://softnexasolution.com/demos\n📲 Free live demo ke liye abhi WhatsApp karein: +92 335 5556290\n\n#SoftNexa #CustomSoftware #ClinicSoftware #RealEstateCRM #WholesaleERP #TravelAgencyCRM #Pakistan #Karachi #Dubai"
+                ],
+                [
+                    'title'   => '24/7 WhatsApp AI Agent – Clinics, Real Estate & Traders | SoftNexa',
+                    'url'     => 'https://softnexasolution.com/assets/reels/videos/softnexa-clinics-realestate-traders-voiceover.mp4',
+                    'caption' => "🤖 Customer ka message aaye, aur aapka AI Agent 24/7 fauran jawab de!\n\nSoftNexa AI Agent har business ko instant replies aur auto-bookings deta hai — din ho ya raat:\n\n✅ Clinic: Patient appointment khud book aur confirm kare\n✅ Real Estate: Har property enquiry ka foran jawab aur site visit booking\n✅ Wholesale / Online Store: Rate, live stock aur order seedha WhatsApp chat mein\n\n🚀 Live demos try karein: https://softnexasolution.com/demos\n📲 Free demo ke liye abhi WhatsApp karein: +92 335 5556290\n\n#SoftNexa #WhatsAppAI #AIAgent #ClinicAutomation #RealEstateAI #EcommercePakistan #BusinessAutomation #Karachi #UAE"
+                ]
+            ];
+            $chk2Sec = db()->prepare("SELECT id FROM social_reels_queue WHERE title = ? OR video_url = ? LIMIT 1");
+            $ins2Sec = db()->prepare("INSERT INTO social_reels_queue (title, video_url, caption, status) VALUES (?, ?, ?, 'queued')");
+            foreach ($twoSectorReels as $sr) {
+                $chk2Sec->execute([$sr['title'], $sr['url']]);
+                if (!$chk2Sec->fetch()) {
+                    $ins2Sec->execute([$sr['title'], $sr['url'], $sr['caption']]);
+                }
+            }
+            set_setting('seeded_2_videos_sectors_v1', '1');
+        }
     } catch (Exception $e) {
         error_log('init_reels_queue_table error: ' . $e->getMessage());
     }
